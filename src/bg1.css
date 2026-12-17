@@ -59,6 +59,24 @@
     color: #fcf6e3;
   }
 
+  /* Fix cream text on white/light boxes (Times Guide rows & Symbols legend) */
+  html.dark .bg-white,
+  html.dark .bg-white\/90,
+  html.dark .bg-gray-50,
+  html.dark .bg-gray-100,
+  html.dark .bg-red-50,
+  html.dark .bg-red-100 {
+    color: #111111;
+  }
+
+  /* Fix dark text classes on dark background (e.g. "FANTASYLAND", "Popular attractions") */
+  html.dark .text-black,
+  html.dark .text-gray-900,
+  html.dark .text-gray-800,
+  html.dark .text-gray-700 {
+    color: #fcf6e3;
+  }
+
   html * {
     max-height: 10000000px;
   }
