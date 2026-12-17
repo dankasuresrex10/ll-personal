@@ -1,9 +1,8 @@
 :root {
-  --blue: #00d4aa;       
-  --light-blue: #1e293b; 
-  --white: #0f172a;      
+  --blue: #c2410c;       /* Burnt orange / terracotta */
+  --light-blue: #ffedd5; /* Soft peach accent */
+  --white: #fffbeb;      /* Warm cream background */
 }
-
 * {
   box-sizing: border-box;
 }
