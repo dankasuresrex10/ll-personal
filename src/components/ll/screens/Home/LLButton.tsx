@@ -16,7 +16,10 @@ export default function LLButton({
   const { flex, standby } = experience;
 
   return (
-    <Button onClick={() => goTo(<BookExperience experience={experience} />)}>
+    <Button
+      className="bg-[#fce8dc]! text-[#8f2d00]! border-2 border-[#b83b00] font-semibold"
+      onClick={() => goTo(<BookExperience experience={experience} />)}
+    >
       {standby.unavailableReason === 'CLOSED' ? (
         'Book'
       ) : flex.nextAvailableTime ? (
