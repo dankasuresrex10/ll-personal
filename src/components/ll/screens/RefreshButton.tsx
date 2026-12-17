@@ -6,6 +6,7 @@ interface Props extends Omit<React.HTMLProps<HTMLButtonElement>, 'type'> {
   name: string;
   onClick: () => void;
   stopSignal?: number;
+  autoRefresh?: boolean;
 }
 
 const MIN_DELAY_MS = 2000; // 2 seconds
@@ -15,8 +16,11 @@ export default function RefreshButton({
   name,
   onClick,
   stopSignal,
+  autoRefresh,
   ...props
 }: Props) {
+  const allowAutoRefresh =
+    autoRefresh ?? (name !== 'Plans' && name !== 'Your Plans');
   const [isAutoRefreshing, setIsAutoRefreshing] = useState(false);
 
   // Stop auto-refreshing whenever the parent triggers stopSignal
@@ -27,7 +31,7 @@ export default function RefreshButton({
   }, [stopSignal]);
 
   useEffect(() => {
-    if (!isAutoRefreshing) return;
+    if (!allowAutoRefresh || !isAutoRefreshing) return;
 
     let timeoutId: number;
 
@@ -45,9 +49,14 @@ export default function RefreshButton({
     scheduleNext();
 
     return () => window.clearTimeout(timeoutId);
-  }, [isAutoRefreshing, onClick]);
+  }, [allowAutoRefresh, isAutoRefreshing, onClick]);
 
   const handleClick = () => {
+    if (!allowAutoRefresh) {
+      onClick(); // single manual refresh only
+      return;
+    }
+
     if (!isAutoRefreshing) {
       onClick(); // refresh immediately when turning it on
     }
@@ -58,12 +67,14 @@ export default function RefreshButton({
     <Button
       {...props}
       title={
-        isAutoRefreshing
-          ? `Stop auto-refreshing ${name}`
-          : `Auto-refresh ${name}`
+        !allowAutoRefresh
+          ? `Refresh ${name}`
+          : isAutoRefreshing
+            ? `Stop auto-refreshing ${name}`
+            : `Auto-refresh ${name}`
       }
       onClick={handleClick}
-      className={`${props.className ?? ''} ${isAutoRefreshing ? 'ring-2 ring-amber-400 animate-pulse' : ''}`}
+      className={`${props.className ?? ''} ${allowAutoRefresh && isAutoRefreshing ? 'ring-2 ring-amber-400 animate-pulse' : ''}`}
     >
       <RefreshIcon />
     </Button>
