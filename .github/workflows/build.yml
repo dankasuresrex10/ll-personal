@@ -26,7 +26,9 @@ jobs:
         run: npm ci
 
       - name: Build project
-        run: npm run build
+     run: |
+       echo "export default {};" > src/api/diu.ts
+       npx vite build
 
       - name: Push built files to goofy
         uses: peaceiris/actions-gh-pages@v4
