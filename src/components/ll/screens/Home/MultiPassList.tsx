@@ -469,10 +469,10 @@ function StarButton({
   return (
     <button
       title={`${experience.starred ? 'Remove from' : 'Add to'} Favorites`}
-      className="-m-2 p-2 text-gray-300"
+      className={`-m-2 p-2 ${experience.starred ? 'text-amber-400' : 'text-gray-300'}`}
       onClick={() => toggleStar(experience)}
     >
-      <StarIcon themed={experience.starred} />
+      <StarIcon />
     </button>
   );
 }
