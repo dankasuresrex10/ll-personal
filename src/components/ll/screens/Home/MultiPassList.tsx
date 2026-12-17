@@ -72,6 +72,31 @@ function playAlertBeep() {
   }
 }
 
+function DarkModeButton() {
+  const [dark, setDark] = useState(() => {
+    const saved = kvdb.get<boolean>('bg1.darkMode') ?? false;
+    if (saved) document.documentElement.classList.add('dark');
+    return saved;
+  });
+
+  function toggle() {
+    const next = !dark;
+    setDark(next);
+    kvdb.set('bg1.darkMode', next);
+    document.documentElement.classList.toggle('dark', next);
+  }
+
+  return (
+    <button
+      onClick={toggle}
+      title={dark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      className="px-2 py-1 rounded bg-white/20 text-white text-sm font-semibold"
+    >
+      {dark ? '☀️' : '🌙'}
+    </button>
+  );
+}
+
 export default function MultiPassList({ ref }: HomeTabProps) {
   useSavedParty();
   const { ll } = use(ClientsContext);
@@ -150,6 +175,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
           {ll.rules.prebook && <BookingDateSelect />}
           <SortSelect />
           <ParkSelect />
+          <DarkModeButton />
           <RefreshButton
             name="Experiences"
             onClick={() => {
