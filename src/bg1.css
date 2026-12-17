@@ -1,14 +1,17 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-bg1-blue: #5271ff;
-  --color-bg1-blue-d: oklch(53% 0.21 270);
+  --color-bg1-blue: #b83b00;
+  --color-bg1-blue-d: #8f2d00;
   --color-blue: oklch(54% 0.23 270);
   --color-blue-d: oklch(46% 0.23 270);
   --color-cyan: oklch(60% 0.12 214);
   --color-cyan-d: oklch(52% 0.12 214);
-  --color-fuchsia: oklch(60% 0.27 326);
-  --color-fuchsia-d: oklch(52% 0.27 326);
+
+  /* Swapped magenta/fuchsia -> burnt orange to match start.html */
+  --color-fuchsia: #b83b00;
+  --color-fuchsia-d: #8f2d00;
+
   --color-gold: oklch(62% 0.12 90);
   --color-gold-d: oklch(54% 0.12 90);
   --color-gray: oklch(40% 0 0);
@@ -17,8 +20,8 @@
   --color-green-d: oklch(50% 0.18 142);
   --color-orange: oklch(62% 0.2 56);
   --color-orange-d: oklch(54% 0.2 56);
-  --color-purple: oklch(54% 0.23 300);
-  --color-purple-d: oklch(46% 0.23 300);
+  --color-purple: #b83b00;
+  --color-purple-d: #8f2d00;
   --color-red: oklch(58% 0.22 28);
   --color-red-d: oklch(50% 0.22 28);
 
@@ -35,7 +38,8 @@
 
 @layer base {
   html {
-    @apply touch-manipulation overflow-hidden bg-white text-black;
+    /* Soft cream background to match start.html */
+    @apply touch-manipulation overflow-hidden bg-[#fcf6e3] text-black;
   }
 
   html * {
