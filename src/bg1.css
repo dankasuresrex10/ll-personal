@@ -38,12 +38,32 @@
 
 @layer base {
   html {
-    /* Soft cream background to match start.html */
     @apply touch-manipulation overflow-hidden bg-[#fcf6e3] text-black;
   }
 
+  /* Dark mode overrides */
+  html.dark {
+    background-color: #121212;
+    color: #fcf6e3;
+    --color-fuchsia: #d9581a;
+    --color-fuchsia-d: #b83b00;
+    --color-bg1-blue: #ff8c52;
+  }
+
+  html.dark .dividers {
+    border-color: #2e2e2e;
+  }
+
+  html.dark .dividers > li {
+    border-color: #2e2e2e;
+  }
+
+  html.dark option {
+    background-color: #1e1e1e;
+    color: #fcf6e3;
+  }
+
   html * {
-    /* HACK: Disable font boosting in mobile Chrome */
     max-height: 10000000px;
   }
 
