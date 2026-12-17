@@ -131,7 +131,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       const nextTime = exp.flex?.nextAvailableTime;
       if (!nextTime) return false;
       const diff = +nextTime - now;
-      return diff >= 0 && diff <= maxWaitSec;
+      return diff >= -60 && diff <= maxWaitSec;
     });
 
     if (hit) {
