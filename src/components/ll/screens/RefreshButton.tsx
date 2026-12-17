@@ -5,13 +5,26 @@ import RefreshIcon from '@/icons/RefreshIcon';
 interface Props extends Omit<React.HTMLProps<HTMLButtonElement>, 'type'> {
   name: string;
   onClick: () => void;
+  stopSignal?: number;
 }
 
 const MIN_DELAY_MS = 2000; // 2 seconds
 const MAX_DELAY_MS = 5000; // 5 seconds
 
-export default function RefreshButton({ name, onClick, ...props }: Props) {
+export default function RefreshButton({
+  name,
+  onClick,
+  stopSignal,
+  ...props
+}: Props) {
   const [isAutoRefreshing, setIsAutoRefreshing] = useState(false);
+
+  // Stop auto-refreshing whenever the parent triggers stopSignal
+  useEffect(() => {
+    if (stopSignal && stopSignal > 0) {
+      setIsAutoRefreshing(false);
+    }
+  }, [stopSignal]);
 
   useEffect(() => {
     if (!isAutoRefreshing) return;
@@ -38,7 +51,7 @@ export default function RefreshButton({ name, onClick, ...props }: Props) {
     if (!isAutoRefreshing) {
       onClick(); // refresh immediately when turning it on
     }
-    setIsAutoRefreshing((prev) => !prev);
+    setIsAutoRefreshing(prev => !prev);
   };
 
   return (
