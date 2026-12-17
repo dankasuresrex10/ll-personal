@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - mickey
-      - my-auto-refresh
+      - "UI Changes"
   workflow_dispatch:
 
 permissions:
