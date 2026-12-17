@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - mickey
-      - "UI Changes"
+      - "UI-Changes"
   workflow_dispatch:
 
 permissions:
