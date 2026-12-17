@@ -12,6 +12,7 @@ import ExperiencesContext from '@/contexts/ExperiencesContext';
 import NavContext from '@/contexts/NavContext';
 import ParkContext from '@/contexts/ParkContext';
 import PlansContext from '@/contexts/PlansContext';
+import RebookingContext from '@/contexts/RebookingContext';
 import ResortContext from '@/contexts/ResortContext';
 import ThemeContext from '@/contexts/ThemeContext';
 import { DateTime, parkDate, upcomingTimes } from '@/datetime';
@@ -24,6 +25,7 @@ import StarIcon from '@/icons/StarIcon';
 import kvdb from '@/kvdb';
 
 import RebookingHeader from '../../RebookingHeader';
+import BookExperience from '../BookExperience';
 import { HomeTabProps } from '../Home';
 import RefreshButton from '../RefreshButton';
 import BookingDateSelect from './BookingDateSelect';
@@ -100,12 +102,16 @@ function DarkModeButton() {
 export default function MultiPassList({ ref }: HomeTabProps) {
   useSavedParty();
   const { ll } = use(ClientsContext);
+  const { goTo } = use(NavContext);
   const { park } = use(ParkContext);
+  const rebooking = use(RebookingContext);
   const { experiences, refreshExperiences, loaderElem } =
     use(ExperiencesContext);
   const { bookingDate } = use(BookingDateContext);
   const { sortType, sorter, SortSelect } = useSort();
   const firstUpdate = useRef(true);
+  const soldOutRef = useRef<Set<string>>(new Set());
+  const armedRef = useRef(false);
 
   const [starred, setStarred] = useState<Set<string>>(() => {
     const ids = kvdb.get<string[]>(STARRED_KEY) ?? [];
@@ -142,30 +148,73 @@ export default function MultiPassList({ ref }: HomeTabProps) {
 
   const today = parkDate();
   const isBookingToday = bookingDate === today;
+  const isModifying = !!rebooking.current;
   const dropTime = upcomingTimes(park.dropTimes)[0];
 
-  // Check starred rides on every experience update
+  // Check starred rides on every experience update (in insertion/star order)
   useEffect(() => {
     if (!isBookingToday || starred.size === 0) return;
 
     const now = +DateTime.now().time;
     const maxWaitSec = maxWaitMin * 60;
+    const expById = new Map(experiences.map(e => [e.id, e]));
+    const nextSoldOut = new Set<string>();
 
-    const hit = experiences.find(exp => {
-      if (!starred.has(exp.id)) return false;
-      const nextTime = exp.flex?.nextAvailableTime;
-      if (!nextTime) return false;
+    let hit: FlexExperience | undefined;
+    let wasSoldOutHit = false;
+
+    for (const id of starred) {
+      const exp = expById.get(id);
+      if (!exp || !exp.flex) continue;
+      const flexExp = exp as FlexExperience;
+      const nextTime = flexExp.flex.nextAvailableTime;
+
+      if (!nextTime) {
+        nextSoldOut.add(id);
+        continue;
+      }
+
+      const wasSoldOut = soldOutRef.current.has(id);
       const diff = +nextTime - now;
-      return diff >= -60 && diff <= maxWaitSec;
-    });
+      const inWindow = diff >= -60 && diff <= maxWaitSec;
+
+      if (!hit && (inWindow || wasSoldOut)) {
+        hit = flexExp;
+        wasSoldOutHit = wasSoldOut && !inWindow;
+      }
+    }
+
+    soldOutRef.current = nextSoldOut;
 
     if (hit) {
-      setMatchedRide(hit.name);
+      setMatchedRide(
+        wasSoldOutHit
+          ? `${hit.name} just dropped a time!`
+          : `${hit.name} is available within ${maxWaitMin} min!`
+      );
       setStopSignal(s => s + 1); // Stop RefreshButton immediately
       playAlertBeep();
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+
+      // Auto-tap into the Offer/Confirm screen if eligible & refresh was armed
+      const canBookNow =
+        ll.rules.book &&
+        (isModifying || !ll.nextBookTime || now >= +ll.nextBookTime);
+
+      if (armedRef.current && canBookNow) {
+        armedRef.current = false;
+        goTo(<BookExperience experience={hit} />);
+      }
     }
-  }, [experiences, starred, maxWaitMin, isBookingToday]);
+  }, [
+    experiences,
+    starred,
+    maxWaitMin,
+    isBookingToday,
+    isModifying,
+    ll,
+    goTo,
+  ]);
 
   return (
     <Tab
@@ -179,6 +228,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
           <RefreshButton
             name="Experiences"
             onClick={() => {
+              armedRef.current = true;
               setMatchedRide(null);
               refreshExperiences();
             }}
@@ -218,7 +268,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
           )}
           {matchedRide && (
             <div className="flex items-center justify-between px-3 py-2 bg-green-600 text-white text-sm font-bold">
-              <span>⚡ {matchedRide} is available within {maxWaitMin} min!</span>
+              <span>⚡ {matchedRide}</span>
               <button
                 onClick={() => setMatchedRide(null)}
                 className="ml-2 px-2 py-0.5 bg-white/20 rounded text-xs"
