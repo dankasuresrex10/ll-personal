@@ -50,6 +50,28 @@ export interface ExtFlexExp extends FlexExperience {
 
 const isExperienced = (exp: ExtFlexExp) => exp.experienced && !exp.starred;
 
+function playAlertBeep() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  } catch {
+    // Ignore audio errors if blocked by browser
+  }
+}
+
 export default function MultiPassList({ ref }: HomeTabProps) {
   useSavedParty();
   const { ll } = use(ClientsContext);
@@ -60,6 +82,31 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   const { sortType, sorter, SortSelect } = useSort();
   const firstUpdate = useRef(true);
 
+  const [starred, setStarred] = useState<Set<string>>(() => {
+    const ids = kvdb.get<string[]>(STARRED_KEY) ?? [];
+    return new Set(Array.isArray(ids) ? ids : []);
+  });
+  const [maxWaitMin, setMaxWaitMin] = useState<number>(30);
+  const [stopSignal, setStopSignal] = useState(0);
+  const [matchedRide, setMatchedRide] = useState<string | null>(null);
+
+  useEffect(() => {
+    kvdb.set<string[]>(STARRED_KEY, [...starred]);
+  }, [starred]);
+
+  function toggleStar({ id }: { id: string }) {
+    setStarred(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+    setMatchedRide(null);
+  }
+
   useEffect(() => {
     if (!firstUpdate.current) ref.current?.scroll(0, 0);
   }, [sortType, ref]);
@@ -69,7 +116,31 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   }, []);
 
   const today = parkDate();
+  const isBookingToday = bookingDate === today;
   const dropTime = upcomingTimes(park.dropTimes)[0];
+
+  // Check starred rides on every experience update
+  useEffect(() => {
+    if (!isBookingToday || starred.size === 0) return;
+
+    const now = +DateTime.now().time;
+    const maxWaitSec = maxWaitMin * 60;
+
+    const hit = experiences.find(exp => {
+      if (!starred.has(exp.id)) return false;
+      const nextTime = exp.flex?.nextAvailableTime;
+      if (!nextTime) return false;
+      const diff = +nextTime - now;
+      return diff >= 0 && diff <= maxWaitSec;
+    });
+
+    if (hit) {
+      setMatchedRide(hit.name);
+      setStopSignal(s => s + 1); // Stop RefreshButton immediately
+      playAlertBeep();
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+  }, [experiences, starred, maxWaitMin, isBookingToday]);
 
   return (
     <Tab
@@ -79,7 +150,14 @@ export default function MultiPassList({ ref }: HomeTabProps) {
           {ll.rules.prebook && <BookingDateSelect />}
           <SortSelect />
           <ParkSelect />
-          <RefreshButton name="Experiences" onClick={refreshExperiences} />
+          <RefreshButton
+            name="Experiences"
+            onClick={() => {
+              setMatchedRide(null);
+              refreshExperiences();
+            }}
+            stopSignal={stopSignal}
+          />
         </>
       }
       subhead={
@@ -88,11 +166,52 @@ export default function MultiPassList({ ref }: HomeTabProps) {
           {bookingDate === today && (
             <TimeBanner bookTime={ll.nextBookTime} dropTime={dropTime} />
           )}
+          {starred.size > 0 && isBookingToday && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-100 text-amber-950 text-xs font-semibold border-b border-amber-300">
+              <span>
+                ★ Watching {starred.size} ride{starred.size > 1 ? 's' : ''}
+              </span>
+              <label className="flex items-center gap-1">
+                <span>Alert within:</span>
+                <select
+                  value={maxWaitMin}
+                  onChange={e => {
+                    setMaxWaitMin(Number(e.target.value));
+                    setMatchedRide(null);
+                  }}
+                  className="bg-white border border-amber-400 rounded px-1 py-0.5 text-xs"
+                >
+                  <option value={15}>15 min</option>
+                  <option value={30}>30 min</option>
+                  <option value={45}>45 min</option>
+                  <option value={60}>60 min</option>
+                  <option value={90}>90 min</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {matchedRide && (
+            <div className="flex items-center justify-between px-3 py-2 bg-green-600 text-white text-sm font-bold">
+              <span>⚡ {matchedRide} is available within {maxWaitMin} min!</span>
+              <button
+                onClick={() => setMatchedRide(null)}
+                className="ml-2 px-2 py-0.5 bg-white/20 rounded text-xs"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
         </>
       }
       ref={ref}
     >
-      <Experiences experiences={experiences} park={park} sorter={sorter} />
+      <Experiences
+        experiences={experiences}
+        park={park}
+        sorter={sorter}
+        starred={starred}
+        toggleStar={toggleStar}
+      />
       {loaderElem}
     </Tab>
   );
@@ -102,10 +221,14 @@ const Experiences = memo(function Experiences({
   experiences,
   park,
   sorter,
+  starred,
+  toggleStar,
 }: {
   experiences: Experience[];
   park: Park;
   sorter: Sorter;
+  starred: Set<string>;
+  toggleStar: (exp: { id: string }) => void;
 }) {
   const { ll } = use(ClientsContext);
   const { goTo } = use(NavContext);
@@ -113,32 +236,12 @@ const Experiences = memo(function Experiences({
   const resort = use(ResortContext);
   const { plans } = use(PlansContext);
   const { bookingDate } = use(BookingDateContext);
-  const [starred, setStarred] = useState<Set<string>>(() => {
-    const ids = kvdb.get<string[]>(STARRED_KEY) ?? [];
-    return new Set(Array.isArray(ids) ? ids : []);
-  });
   const today = parkDate();
   const isBookingToday = bookingDate === today;
   const dropTime = isBookingToday
     ? upcomingTimes(park.dropTimes)[0]
     : park.dropTimes[0];
   const now = +DateTime.now().time;
-
-  useEffect(() => {
-    kvdb.set<string[]>(STARRED_KEY, [...starred]);
-  }, [starred]);
-
-  function toggleStar({ id }: { id: string }) {
-    setStarred(starred => {
-      starred = new Set(starred);
-      if (starred.has(id)) {
-        starred.delete(id);
-      } else {
-        starred.add(id);
-      }
-      return starred;
-    });
-  }
 
   const showLightningPickDesc = () => goTo(<LightningPickDesc />);
   const showDropTimeDesc = (exp?: Experience) =>
