@@ -41,12 +41,18 @@
 @layer base {
   html {
     @apply touch-manipulation overflow-hidden bg-[#fcf6e3] text-black;
+    color-scheme: light;
   }
 
   /* True Dark Mode overrides (dark bars + subtle dividers, crisp text & buttons) */
-  html.dark {
+  html.dark,
+  html.dark body {
     background-color: #121212;
     color: #fcf6e3;
+    color-scheme: dark;
+  }
+
+  html.dark {
     --color-fuchsia: #1c1c1c;
     --color-fuchsia-d: #0a0a0a;
   }

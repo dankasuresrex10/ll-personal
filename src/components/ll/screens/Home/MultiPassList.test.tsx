@@ -27,6 +27,7 @@ import {
   screen,
   see,
   setTime,
+  toggleVisibility,
   within,
 } from '@/testing';
 
@@ -233,5 +234,62 @@ describe('MultiPassList', () => {
 
     click('Dismiss');
     see.no(`⚡ ${bz.name} just dropped a time!`);
+  });
+
+  it('acquires and releases screen wake lock while watching', async () => {
+    setTime('10:00');
+    ll.nextBookTime = new ParkTime(11) as any;
+    const lateHm: FlexExperience = {
+      ...hm,
+      flex: { available: true, nextAvailableTime: new ParkTime(14, 0) },
+    };
+    ll.experiences.mockResolvedValue([bz, lateHm]);
+    kvdb.set(STARRED_KEY, [bz.id]);
+
+    let released = false;
+    const release = jest.fn(async () => {
+      released = true;
+    });
+    const request = jest.fn(async () => {
+      released = false;
+      return {
+        get released() {
+          return released;
+        },
+        release,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      };
+    });
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request },
+    });
+
+    try {
+      renderMultiPassList();
+      await loading();
+
+      click('Watch');
+      await loading();
+      expect(request).toHaveBeenCalledWith('screen');
+      expect(release).not.toHaveBeenCalled();
+
+      // Returning to foreground while still watching re-acquires if released
+      released = true;
+      await act(async () => {
+        toggleVisibility();
+        toggleVisibility();
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+
+      click('Watching…');
+      expect(release).toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: undefined,
+      });
+    }
   });
 });

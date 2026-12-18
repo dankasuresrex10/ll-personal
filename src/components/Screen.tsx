@@ -37,7 +37,9 @@ export default function Screen({
           {children}
         </div>
         {footer && (
-          <div className={`relative ${theme.bg} text-white font-semibold`}>
+          <div
+            className={`relative ${theme.bg} text-white font-semibold pb-[env(safe-area-inset-bottom)]`}
+          >
             {footer}
           </div>
         )}

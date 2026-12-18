@@ -23,6 +23,7 @@ import { IconProps } from '@/icons/Icon';
 import LightningIcon from '@/icons/LightningIcon';
 import StarIcon from '@/icons/StarIcon';
 import kvdb from '@/kvdb';
+import { WakeLockController, createWakeLockController } from '@/wakeLock';
 
 import RebookingHeader from '../../RebookingHeader';
 import BookExperience from '../BookExperience';
@@ -119,6 +120,10 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   const prevExperiencesRef = useRef(experiences);
   const refreshRef = useRef(refreshExperiences);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const wakeLockRef = useRef<WakeLockController | null>(null);
+
+  const getWakeLock = () =>
+    (wakeLockRef.current ??= createWakeLockController());
 
   const [starred, setStarred] = useState<Set<string>>(() => {
     const ids = kvdb.get<string[]>(STARRED_KEY) ?? [];
@@ -137,6 +142,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
 
   useEffect(() => {
     return () => {
+      void wakeLockRef.current?.release();
       audioCtxRef.current?.close().catch(() => {});
       audioCtxRef.current = null;
     };
@@ -213,6 +219,24 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     };
   }, [isWatching, isBookingToday, starred.size]);
 
+  useEffect(() => {
+    const wakeLock = getWakeLock();
+    if (!isWatching) {
+      void wakeLock.release();
+      return;
+    }
+    void wakeLock.acquire();
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        void wakeLock.acquire();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [isWatching]);
+
   // Evaluate starred rides on experience updates (in star priority order)
   useEffect(() => {
     if (experiences.length === 0) return;
@@ -283,9 +307,11 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   function toggleWatching() {
     if (isWatching) {
       setIsWatching(false);
+      void getWakeLock().release();
       return;
     }
     audioCtxRef.current = unlockAlertAudio(audioCtxRef.current);
+    void getWakeLock().acquire();
     setMatchedRide(null);
     const expById = new Map(experiences.map(e => [e.id, e]));
     const initialSoldOut = new Set<string>();

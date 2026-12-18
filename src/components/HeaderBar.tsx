@@ -33,7 +33,9 @@ export default function HeaderBar({
   }
 
   return (
-    <div className={`px-3 ext-lg text-white ${theme.bg}`}>
+    <div
+      className={`px-3 pt-[env(safe-area-inset-top)] ext-lg text-white ${theme.bg}`}
+    >
       <div className="flex flex-wrap justify-end gap-x-2 gap-y-1 min-h-9 py-2">
         {!isFirstScreen && (
           <Button back border="" className="-my-2 -ml-3" title="Go Back">
