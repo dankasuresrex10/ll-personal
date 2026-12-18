@@ -9,9 +9,8 @@
   (() => {
     var u = 'https://dankasuresrex10.github.io/ll-personal/', d = document;
     if (origin.match(/https:\/\/.+\.disney(?:\.go)?\.com/)) {
-      var dk = localStorage.getItem('bg1.darkMode') === 'true';
       d.open();
-      d.write('<!doctype html><html' + (dk ? ' class="dark" style="background-color:#121212;color-scheme:dark"' : '') + '><head>' + (dk ? '<meta name="color-scheme" content="dark"><meta name="theme-color" content="#121212">' : '') + '<link rel=stylesheet href="' + u + 'bg1.css"></head><body' + (dk ? ' style="background-color:#121212"' : '') + '>');
+      d.write('<!doctype html><html class="dark" style="background-color:#121212;color-scheme:dark"><head><meta name="color-scheme" content="dark"><meta name="theme-color" content="#121212"><link rel=stylesheet href="' + u + 'bg1.css"></head><body style="background-color:#121212">');
       var s = d.createElement('script');
       s.type = 'module';
       s.src = u + 'bg1.js';
