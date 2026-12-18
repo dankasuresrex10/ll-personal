@@ -1,11 +1,6 @@
 import '@/testing';
 
-import {
-  DARK_MODE_KEY,
-  applyDarkMode,
-  initDarkMode,
-  setDarkMode,
-} from './darkMode';
+import { initDarkMode } from './darkMode';
 import kvdb from './kvdb';
 
 describe('darkMode', () => {
@@ -18,7 +13,7 @@ describe('darkMode', () => {
     document.body.style.cssText = '';
   });
 
-  it('sets #121212 background and appends theme-color without media to end of head', () => {
+  it('always applies #121212 background and appends dark meta tags to end of head', () => {
     const stale = document.createElement('meta');
     stale.name = 'theme-color';
     stale.media = '(prefers-color-scheme: light)';
@@ -34,7 +29,7 @@ describe('darkMode', () => {
     extra.content = '#ff0000';
     document.head.appendChild(extra);
 
-    setDarkMode(true);
+    initDarkMode();
 
     expect(document.documentElement).toHaveClass('dark');
     expect(document.documentElement).toHaveStyle({
@@ -57,32 +52,15 @@ describe('darkMode', () => {
       document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
         ?.content
     ).toBe('dark');
-
-    setDarkMode(false);
-    expect(document.documentElement).not.toHaveClass('dark');
-    expect(document.documentElement).toHaveStyle({
-      colorScheme: 'light',
-      backgroundColor: '#fcf6e3',
-    });
-    const lightThemeMeta = document.querySelector<HTMLMetaElement>(
-      'meta[name="theme-color"]'
-    );
-    expect(lightThemeMeta?.content).toBe('#fcf6e3');
-    expect(document.head.lastElementChild).toBe(lightThemeMeta);
   });
 
-  it('initializes from kvdb', () => {
-    kvdb.set(DARK_MODE_KEY, true);
-    expect(initDarkMode()).toBe(true);
-    expect(document.documentElement).toHaveClass('dark');
-
-    applyDarkMode(false);
-    expect(document.documentElement).not.toHaveClass('dark');
-  });
-
-  it('never writes #fcf6e3 when applyDarkMode(true) is called', () => {
+  it('stays dark regardless of localStorage and never writes #fcf6e3', () => {
+    localStorage.setItem('bg1.darkMode', 'false');
     const spy = jest.spyOn(CSSStyleDeclaration.prototype, 'setProperty');
-    applyDarkMode(true);
+
+    initDarkMode();
+
+    expect(document.documentElement).toHaveClass('dark');
     const values = spy.mock.calls.map(([, val]) => val?.toLowerCase());
     expect(values).not.toContain('#fcf6e3');
     expect(values).toContain('#121212');

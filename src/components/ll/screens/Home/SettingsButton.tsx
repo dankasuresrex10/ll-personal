@@ -3,7 +3,6 @@ import { use, useRef, useState } from 'react';
 import { authStore } from '@/api/auth';
 import Overlay from '@/components/Overlay';
 import NavContext from '@/contexts/NavContext';
-import { initDarkMode, setDarkMode } from '@/darkMode';
 // import News from '@/components/screens/News';
 
 import ExitIcon from '@/icons/ExitIcon';
@@ -15,17 +14,11 @@ import PartySelector from '../PartySelector';
 
 export default function SettingsButton() {
   const { goTo } = use(NavContext);
-  const [dark, setDark] = useState(initDarkMode);
   const options = [
     {
       text: 'Party Selection',
       icon: <UserIcon />,
       action: () => goTo(<PartySelector />),
-    },
-    {
-      text: dark ? 'Light Mode' : 'Dark Mode',
-      icon: <span aria-hidden>{dark ? '☀️' : '🌙'}</span>,
-      action: () => setDark(prev => setDarkMode(!prev)),
     },
     {
       text: 'Log Out',

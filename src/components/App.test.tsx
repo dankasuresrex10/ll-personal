@@ -1,5 +1,4 @@
 import { AuthData, ReauthNeeded, authStore } from '@/api/auth';
-import { DARK_MODE_KEY } from '@/darkMode';
 import { fetchJson } from '@/fetch';
 import { NEWS_VERSION_KEY } from '@/hooks/useNews';
 import kvdb from '@/kvdb';
@@ -66,14 +65,20 @@ describe('App', () => {
     await see.screen('LL');
   });
 
-  it('initializes html.dark from kvdb on startup', async () => {
+  it('always enables dark mode on startup', async () => {
     document.documentElement.classList.remove('dark');
-    kvdb.set(DARK_MODE_KEY, true);
+    localStorage.clear();
     renderComponent();
     await see.screen('LL');
     expect(document.documentElement).toHaveClass('dark');
-    document.documentElement.classList.remove('dark');
-    kvdb.delete(DARK_MODE_KEY);
+    expect(
+      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+        ?.content
+    ).toBe('#121212');
+    expect(
+      document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
+        ?.content
+    ).toBe('dark');
   });
 
   it('shows LoginForm if auth data expired', async () => {
