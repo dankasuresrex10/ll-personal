@@ -7,6 +7,7 @@ import { Resort, loadResort } from '@/api/resort';
 import { VQClient } from '@/api/vq';
 import ClientsContext, { createClients } from '@/contexts/ClientsContext';
 import ResortContext from '@/contexts/ResortContext';
+import { initDarkMode } from '@/darkMode';
 import { DateTime } from '@/datetime';
 import useDisclaimer from '@/hooks/useDisclaimer';
 import useNews from '@/hooks/useNews';
@@ -39,6 +40,7 @@ export default function App() {
   });
 
   useEffect(() => {
+    initDarkMode();
     disableDoubleTapZoom();
     authStore.onUnauthorized = () => requireLogin(true);
     (async () => {
@@ -67,7 +69,7 @@ export default function App() {
           if (!(error instanceof InvalidOrigin)) throw error;
         }
       }
-      navigate('https://joelface.github.io/bg1/start.html');
+      navigate('https://dankasuresrex10.github.io/ll-personal/start.html');
     })();
   }, []);
 
