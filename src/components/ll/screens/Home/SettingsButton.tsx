@@ -67,10 +67,11 @@ export default function SettingsButton() {
               return (
                 <li key={opt.text}>
                   <button
+                    type="button"
                     className="flex items-center w-full px-4"
                     onClick={() => {
                       showMenu(false);
-                      setTimeout(opt.action, 50);
+                      opt.action();
                     }}
                   >
                     <span

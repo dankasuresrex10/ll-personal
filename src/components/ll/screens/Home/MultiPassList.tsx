@@ -1,5 +1,6 @@
 import { memo, use, useEffect, useRef, useState } from 'react';
 
+import { AlertSoundPlayer, createAlertSoundPlayer } from '@/alertSound';
 import { isLLMP } from '@/api/itinerary';
 import { Experience, FlexExperience } from '@/api/ll';
 import { Park } from '@/api/resort';
@@ -55,55 +56,6 @@ export interface ExtFlexExp extends FlexExperience {
 
 const isExperienced = (exp: ExtFlexExp) => exp.experienced && !exp.starred;
 
-function getAudioContextClass(): typeof AudioContext | undefined {
-  return (
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext
-  );
-}
-
-function unlockAlertAudio(existing: AudioContext | null): AudioContext | null {
-  try {
-    const AudioCtx = getAudioContextClass();
-    if (!AudioCtx) return null;
-    const ctx = existing ?? new AudioCtx();
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    return ctx;
-  } catch {
-    return existing;
-  }
-}
-
-function playAlertBeep(existing: AudioContext | null) {
-  try {
-    const AudioCtx = getAudioContextClass();
-    if (!AudioCtx) return;
-    const ctx = existing ?? new AudioCtx();
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.onended = () => {
-      osc.disconnect();
-      gain.disconnect();
-      if (!existing) ctx.close().catch(() => {});
-    };
-    osc.start();
-    osc.stop(ctx.currentTime + 0.35);
-  } catch {
-    // Ignore audio errors if blocked by browser
-  }
-}
-
 export default function MultiPassList({ ref }: HomeTabProps) {
   useSavedParty();
   const { ll } = use(ClientsContext);
@@ -119,9 +71,10 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   const scopeRef = useRef('');
   const prevExperiencesRef = useRef(experiences);
   const refreshRef = useRef(refreshExperiences);
-  const audioCtxRef = useRef<AudioContext | null>(null);
+  const soundRef = useRef<AlertSoundPlayer | null>(null);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
+  const getSound = () => (soundRef.current ??= createAlertSoundPlayer());
   const getWakeLock = () =>
     (wakeLockRef.current ??= createWakeLockController());
 
@@ -143,8 +96,8 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   useEffect(() => {
     return () => {
       void wakeLockRef.current?.release();
-      audioCtxRef.current?.close().catch(() => {});
-      audioCtxRef.current = null;
+      soundRef.current?.dispose();
+      soundRef.current = null;
     };
   }, []);
 
@@ -281,7 +234,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
         : `${hit.name} is available within ${maxWaitMin} min!`;
       setIsWatching(false);
       setMatchedRide({ message, experience: hit });
-      playAlertBeep(audioCtxRef.current);
+      void getSound().play();
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 
       // Auto-open BookExperience if eligible while watching
@@ -310,7 +263,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       void getWakeLock().release();
       return;
     }
-    audioCtxRef.current = unlockAlertAudio(audioCtxRef.current);
+    getSound().unlock();
     void getWakeLock().acquire();
     setMatchedRide(null);
     const expById = new Map(experiences.map(e => [e.id, e]));

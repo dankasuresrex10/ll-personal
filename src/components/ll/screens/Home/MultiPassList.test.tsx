@@ -113,6 +113,11 @@ describe('MultiPassList', () => {
       sm,
     ]);
     jest.spyOn(liveData, 'shows').mockResolvedValue({});
+    jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    jest
+      .spyOn(HTMLMediaElement.prototype, 'pause')
+      .mockImplementation(() => {});
+    jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   });
 
   afterAll(() => {

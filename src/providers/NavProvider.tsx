@@ -16,22 +16,35 @@ export default function NavProvider({
   children: React.JSX.Element;
 }) {
   const [screens, setScreens] = useState<Screens>({ activeScreen: children });
+  const [activePos, setActivePos] = useState(0);
+  const posRef = useRef(0);
   const stack = useRef<{ elem: React.JSX.Element; key: number }[]>([
     { elem: children, key: 0 },
   ]);
   const nav = useRef({
     goTo(elem: React.JSX.Element, options?: { replace?: boolean }) {
-      let pos = getHashPos();
-      let key: number;
+      const curPos = Math.max(getHashPos(), posRef.current);
       if (options?.replace) {
-        key = stack.current[pos]?.key ?? nextKey();
+        const key = stack.current[curPos]?.key ?? nextKey();
+        stack.current[curPos] = { elem, key };
         setScreens(screens => ({ ...screens, activeScreen: elem }));
       } else {
-        stack.current = stack.current.slice(0, ++pos);
-        location.hash = `#${pos}`;
-        key = nextKey();
+        const nextPos = curPos + 1;
+        stack.current = stack.current.slice(0, nextPos);
+        const key = nextKey();
+        stack.current[nextPos] = { elem, key };
+        posRef.current = nextPos;
+        try {
+          location.hash = `#${nextPos}`;
+        } catch {
+          // Ignore hash assignment failures in restricted contexts
+        }
+        setActivePos(nextPos);
+        setScreens({
+          activeScreen: elem,
+          prevScreen: stack.current[nextPos - 1]?.elem,
+        });
       }
-      stack.current[pos] = { elem, key };
     },
     goBack<P, C extends React.FC<P>>({
       screen: Screen,
@@ -43,19 +56,40 @@ export default function NavProvider({
           hashChanged = () => undefined;
         };
       });
+      const curPos = Math.max(getHashPos(), posRef.current);
       if (!Screen) {
+        if (getHashPos() === 0 && curPos > 0) {
+          const prevPos = curPos - 1;
+          posRef.current = prevPos;
+          setActivePos(prevPos);
+          setScreens({
+            activeScreen: stack.current[prevPos]?.elem ?? <div />,
+            prevScreen: stack.current[prevPos - 1]?.elem,
+          });
+          hashChanged();
+          return promise;
+        }
         history.back();
         return promise;
       }
-      const pos = getHashPos();
-      for (let i = pos - 1; i >= 0; --i) {
+      for (let i = curPos - 1; i >= 0; --i) {
         const item = stack.current[i];
         if (item?.elem.type === Screen) {
-          history.go(i - pos);
           if (props) {
             const newProps = { ...item.elem.props, ...props };
             item.elem = <Screen {...newProps} />;
           }
+          if (getHashPos() === 0) {
+            posRef.current = i;
+            setActivePos(i);
+            setScreens({
+              activeScreen: item.elem,
+              prevScreen: stack.current[i - 1]?.elem,
+            });
+            hashChanged();
+            return promise;
+          }
+          history.go(i - curPos);
           return promise;
         }
       }
@@ -66,13 +100,15 @@ export default function NavProvider({
   useEffect(() => {
     function onHashChange() {
       hashChanged();
-      const pos = getHashPos();
-      if (pos >= stack.current.length) {
+      const hashPos = getHashPos();
+      if (hashPos >= stack.current.length) {
         history.back();
       } else {
+        posRef.current = hashPos;
+        setActivePos(hashPos);
         setScreens({
-          activeScreen: stack.current[pos]?.elem ?? <div />,
-          prevScreen: stack.current[pos - 1]?.elem,
+          activeScreen: stack.current[hashPos]?.elem ?? <div />,
+          prevScreen: stack.current[hashPos - 1]?.elem,
         });
       }
     }
@@ -81,7 +117,11 @@ export default function NavProvider({
       event.preventDefault();
     }
 
-    location.replace('#0');
+    try {
+      location.replace('#0');
+    } catch {
+      // Ignore replace failures
+    }
     addEventListener('hashchange', onHashChange);
     addEventListener('beforeunload', onBeforeUnload);
     return () => {
@@ -90,7 +130,10 @@ export default function NavProvider({
     };
   }, []);
 
-  const pos = Math.min(getHashPos(), stack.current.length - 1);
+  const pos = Math.min(
+    Math.max(getHashPos(), activePos),
+    stack.current.length - 1
+  );
   return (
     <NavContext value={nav.current}>
       <ScreensContext value={screens}>
