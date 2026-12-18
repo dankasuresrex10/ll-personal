@@ -56,7 +56,8 @@ class OneId {
         this.clientId = `TPR-${resortId}-LBSDK.${os}`;
         const client = self.OneID.get({
           clientId: this.clientId,
-          responderPage: 'https://dankasuresrex10.github.io/ll-personal/responder.html',
+          responderPage:
+            'https://dankasuresrex10.github.io/ll-personal/responder.html',
         });
         await client.init();
         this.client = client;

@@ -4,7 +4,7 @@ export default function News() {
   return (
     <Screen title="BG1 News">
       <iframe
-        src="https://joelface.github.io/bg1/news.html"
+        src="https://dankasuresrex10.github.io/ll-personal/news.html"
         className="absolute inset-0 w-full h-full"
       />
     </Screen>

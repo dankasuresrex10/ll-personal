@@ -14,7 +14,7 @@ export default function RebookingHeader<P>({ back }: { back?: Back<P> }) {
     <div>
       <div className="-mx-3">
         <h2 className="mt-0 pb-1 text-sm">Modifying Reservation</h2>
-        <div className="px-3 py-2 bg-white text-black text-base font-normal normal-case text-left">
+        <div className="px-3 py-2 bg-white text-black dark:bg-neutral-900 dark:text-[#fcf6e3] dark:border-b dark:border-white/10 text-base font-normal normal-case text-left">
           <BookingListing
             booking={rebooking.current}
             button={

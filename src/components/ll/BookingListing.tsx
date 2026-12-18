@@ -36,7 +36,7 @@ export default function BookingListing({
       }
     >
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-x-2 text-gray-500 text-sm font-semibold uppercase whitespace-nowrap">
+        <div className="flex items-center gap-x-2 text-gray-500 dark:text-neutral-400 text-sm font-semibold uppercase whitespace-nowrap">
           {booking.type === 'DAS' && (
             <>
               <span>DAS</span>

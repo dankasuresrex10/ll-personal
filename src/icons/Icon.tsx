@@ -17,10 +17,12 @@ export default function Icon({
   className ||= '';
   if (!className.match(/\bw-\S+\s*/)) className += ' w-4';
   if (!className.match(/\bh-\S+\s*/)) className += ' h-auto';
+  const themeColor = use(ThemeContext).color;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      fill={themed ? use(ThemeContext).color : 'currentColor'}
+      fill={themed ? themeColor : 'currentColor'}
+      data-themed={themed ? 'true' : undefined}
       viewBox="0 0 16 16"
       className={`mx-auto ${className}`}
       role="img"

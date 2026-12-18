@@ -12,10 +12,10 @@ export default function Legend({
   return (
     <div className="flex justify-center mt-8">
       <div>
-        <h2 className="mt-0 pl-1 text-gray-500 text-sm leading-tight uppercase">
+        <h2 className="mt-0 pl-1 text-gray-500 dark:text-neutral-400 text-sm leading-tight uppercase">
           {title}
         </h2>
-        <div className="border-2 border-gray-500 rounded-sm px-2 py-1 bg-gray-50">
+        <div className="border-2 border-gray-500 rounded-sm px-2 py-1 bg-gray-50 dark:border-white/15 dark:bg-[#1c1c1e] dark:text-[#fcf6e3]">
           <table className={flex ? 'block' : ''}>
             <tbody className={flex ? `flex ${flex}` : ''}>{children}</tbody>
           </table>

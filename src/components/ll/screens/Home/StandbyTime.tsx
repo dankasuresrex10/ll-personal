@@ -118,16 +118,20 @@ const VQStatus = ({
 );
 
 const className =
-  'inline-block border-2 rounded-sm px-1.5 py-0.5 font-semibold';
+  'inline-block border rounded-md px-2 py-0.5 text-sm font-semibold leading-tight';
 
 export const Available = ({ time }: { time: React.ReactNode }) => (
-  <span className={`${className} border-gray-500 text-gray-500 bg-gray-50`}>
+  <span
+    className={`${className} border-gray-400 text-gray-700 bg-gray-50 dark:border-neutral-600 dark:text-neutral-200 dark:bg-neutral-800/80`}
+  >
     {time}
   </span>
 );
 
 export const Unavailable = ({ text }: { text: React.ReactNode }) => (
-  <span className={`${className} border-red-d text-red-d bg-red-100`}>
+  <span
+    className={`${className} border-red-d text-red-d bg-red-100 dark:border-red-500/60 dark:text-red-200 dark:bg-red-950/60`}
+  >
     {text}
   </span>
 );

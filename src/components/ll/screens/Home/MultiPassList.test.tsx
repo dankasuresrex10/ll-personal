@@ -6,6 +6,7 @@ import {
   ll,
   mk,
   renderResort,
+  sdd,
   sm,
   wdw,
 } from '@/__fixtures__/ll';
@@ -17,7 +18,17 @@ import { ParkTime, formatTime } from '@/datetime';
 import kvdb from '@/kvdb';
 import ExperiencesProvider from '@/providers/ExperiencesProvider';
 import NavProvider from '@/providers/NavProvider';
-import { TODAY, click, loading, screen, see, setTime, within } from '@/testing';
+import {
+  TODAY,
+  act,
+  click,
+  fireEvent,
+  loading,
+  screen,
+  see,
+  setTime,
+  within,
+} from '@/testing';
 
 import MultiPassList, { STARRED_KEY } from './MultiPassList';
 
@@ -59,41 +70,59 @@ async function goBack() {
 
 const inExp = (exp: Experience) => within(see(exp.name).closest('li')!);
 
+function renderMultiPassList() {
+  return renderResort(
+    <BookingDateContext
+      value={{ bookingDate: TODAY, setBookingDate: () => {} }}
+    >
+      <ParkContext value={{ park: mk, setPark: () => {} }}>
+        <PlansContext
+          value={{
+            plans: [booking],
+            plansLoaded: true,
+            refreshPlans: () => {},
+            loaderElem: null,
+          }}
+        >
+          <ExperiencesProvider>
+            <NavProvider>
+              <MultiPassList ref={{ current: null }} />
+            </NavProvider>
+          </ExperiencesProvider>
+        </PlansContext>
+      </ParkContext>
+    </BookingDateContext>
+  );
+}
+
 describe('MultiPassList', () => {
-  ll.experiences.mockResolvedValue([
-    { ...hm },
-    { ...db, experienced: true },
-    { ...bz, experienced: true },
-    { ...jc, experienced: true },
-    sm,
-  ]);
-  jest.spyOn(liveData, 'shows').mockResolvedValue({});
+  const origBook = ll.rules.book;
+  const origNextBookTime = ll.nextBookTime;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    kvdb.clear();
+    ll.rules.book = true;
+    ll.nextBookTime = origNextBookTime;
+    ll.experiences.mockResolvedValue([
+      { ...hm },
+      { ...db, experienced: true },
+      { ...bz, experienced: true },
+      { ...jc, experienced: true },
+      sm,
+    ]);
+    jest.spyOn(liveData, 'shows').mockResolvedValue({});
+  });
+
+  afterAll(() => {
+    ll.rules.book = origBook;
+    ll.nextBookTime = origNextBookTime;
+  });
 
   it('shows LL availability', async () => {
     setTime('09:00');
     kvdb.set(STARRED_KEY, [bz.id]);
-    renderResort(
-      <BookingDateContext
-        value={{ bookingDate: TODAY, setBookingDate: () => {} }}
-      >
-        <ParkContext value={{ park: mk, setPark: () => {} }}>
-          <PlansContext
-            value={{
-              plans: [booking],
-              plansLoaded: true,
-              refreshPlans: () => {},
-              loaderElem: null,
-            }}
-          >
-            <ExperiencesProvider>
-              <NavProvider>
-                <MultiPassList ref={{ current: null }} />
-              </NavProvider>
-            </ExperiencesProvider>
-          </PlansContext>
-        </ParkContext>
-      </BookingDateContext>
-    );
+    renderMultiPassList();
     await loading();
     expect(ll.experiences).toHaveBeenCalledTimes(1);
     see.no(LIGHTNING_PICK_INFO);
@@ -140,5 +169,69 @@ describe('MultiPassList', () => {
     await see.screen('Lightning Lane');
     await loading();
     see(sm.name);
+  });
+
+  it('shows #1, #2, #3 priority badges for starred rides in the active park', async () => {
+    setTime('09:00');
+    // Include an off-park starred ID (sdd) to ensure active park ranks start at #1
+    kvdb.set(STARRED_KEY, [sdd.id, hm.id, sm.id, jc.id]);
+    renderMultiPassList();
+    await loading();
+
+    expect(getExperiences()).toEqual(names([hm, sm, jc]));
+    inExp(hm).getByText('#1');
+    inExp(sm).getByText('#2');
+    inExp(jc).getByText('#3');
+    expect(screen.getByTestId('watching-pill')).toHaveTextContent('★ 3');
+  });
+
+  it('controls auto-watch polling from the watching pill and stops on match', async () => {
+    setTime('10:00');
+    ll.nextBookTime = new ParkTime(11) as any;
+    const lateHm: FlexExperience = {
+      ...hm,
+      flex: { available: true, nextAvailableTime: new ParkTime(14, 0) },
+    };
+    ll.experiences.mockResolvedValue([bz, lateHm]);
+    kvdb.set(STARRED_KEY, [bz.id, lateHm.id]);
+
+    renderMultiPassList();
+    await loading();
+    expect(ll.experiences).toHaveBeenCalledTimes(1);
+
+    // Changing wait threshold alone does not fire an alert or extra fetch
+    fireEvent.change(screen.getByLabelText('Alert within'), {
+      target: { value: '15' },
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText(/just dropped a time|is available within/)
+    ).not.toBeInTheDocument();
+
+    // Start auto-watch from the compact watching pill
+    click('Watch');
+    await loading();
+    expect(ll.experiences).toHaveBeenCalledTimes(2);
+    see('Watching…');
+
+    // Simulate a sold-out drop on the next polling tick
+    const droppedBz: FlexExperience = {
+      ...bz,
+      standby: { available: true, waitTime: 35 },
+      flex: { available: true, nextAvailableTime: new ParkTime(10, 30) },
+    };
+    ll.experiences.mockResolvedValueOnce([droppedBz, lateHm]);
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await loading();
+
+    expect(ll.experiences).toHaveBeenCalledTimes(3);
+    see(`⚡ ${bz.name} just dropped a time!`);
+    see('Watch');
+
+    click('Dismiss');
+    see.no(`⚡ ${bz.name} just dropped a time!`);
   });
 });

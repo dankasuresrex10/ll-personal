@@ -84,7 +84,7 @@ const Experiences = memo(function Experiences({
       {[...expsByLand].map(([land, expsByType]) => (
         <div key={land.name}>
           <h2
-            className={`pr-1 ${land.theme.text} text-sm font-semibold text-right uppercase`}
+            className={`pr-1 ${land.theme.text} dark:text-[#fcf6e3] text-sm font-semibold text-right uppercase`}
           >
             {land.name}
           </h2>
@@ -117,7 +117,9 @@ const Experiences = memo(function Experiences({
             <Symbol sym="VQ" def="Virtual queue" />
           </Legend>
           <p className="text-sm text-center">
-            <span className={`${use(ThemeContext).text} font-bold`}>
+            <span
+              className={`${use(ThemeContext).text} dark:text-amber-300 font-bold`}
+            >
               Popular attractions
             </span>{' '}
             are shown in bold

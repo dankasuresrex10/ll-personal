@@ -15,7 +15,9 @@ export default function RebookingProvider({
     auto: false,
     begin: (booking: LLMP, auto = false) => {
       setRebooking(rb =>
-        booking === rb.current ? rb : { ...rb, current: booking, auto }
+        booking === rb.current && auto === rb.auto
+          ? rb
+          : { ...rb, current: booking, auto }
       );
     },
     end: () => {

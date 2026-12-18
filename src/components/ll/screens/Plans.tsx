@@ -49,7 +49,7 @@ const PlansList = memo(function PlansList({ plans }: { plans: Booking[] }) {
       {plans.length > 0 ? (
         [...plansByDate].map(([date, plans]) => (
           <li key={date}>
-            <div className={`sticky top-0 -mx-3 pt-1 bg-white`}>
+            <div className="sticky top-0 -mx-3 pt-1 bg-white dark:bg-[#121212]">
               <div className="flex items-center">
                 <h2
                   className={`flex-1 mt-0 rounded-r-full px-3 py-1 ${theme.bg} text-white text-sm uppercase`}

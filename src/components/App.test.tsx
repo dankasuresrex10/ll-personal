@@ -1,4 +1,5 @@
 import { AuthData, ReauthNeeded, authStore } from '@/api/auth';
+import { DARK_MODE_KEY } from '@/darkMode';
 import { fetchJson } from '@/fetch';
 import { DISCLAIMER_ACCEPTED_KEY } from '@/hooks/useDisclaimer';
 import { NEWS_VERSION_KEY } from '@/hooks/useNews';
@@ -68,6 +69,16 @@ describe('App', () => {
     await see.screen('LL');
   });
 
+  it('initializes html.dark from kvdb on startup', async () => {
+    document.documentElement.classList.remove('dark');
+    kvdb.set(DARK_MODE_KEY, true);
+    renderComponent();
+    await see.screen('LL');
+    expect(document.documentElement).toHaveClass('dark');
+    document.documentElement.classList.remove('dark');
+    kvdb.delete(DARK_MODE_KEY);
+  });
+
   it('shows LoginForm if auth data expired', async () => {
     jest.mocked(authStore.getData).mockImplementationOnce(() => {
       throw new ReauthNeeded();
@@ -104,7 +115,7 @@ describe('App', () => {
     renderComponent();
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith(
-        'https://joelface.github.io/bg1/start.html'
+        'https://dankasuresrex10.github.io/ll-personal/start.html'
       );
     });
   });

@@ -146,9 +146,7 @@ export default function MenuButton<K, V>(props: MenuButtonProps<K, V>) {
           }}
           data-testid="shade"
         >
-          <div
-            className={`min-w-[min(50%,400px)] max-w-[400px] max-h-[90%] rounded-lg bg-white text-black`}
-          >
+          <div className="min-w-[min(50%,400px)] max-w-[400px] max-h-[90%] rounded-lg bg-white text-black dark:bg-[#1c1c1e] dark:text-[#fcf6e3] dark:border dark:border-white/10">
             {title && (
               <h3
                 className={`mt-0 rounded-t-lg px-5 py-1 ${bg} text-white font-semibold text-center`}
