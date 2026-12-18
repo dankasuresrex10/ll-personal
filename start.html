@@ -1,81 +1,282 @@
 <!doctype html>
-<html lang="en-US">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BG1 Experiment</title>
-<link rel="icon" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="index.css">
+<html lang="en-US" style="background-color:#121212;color-scheme:dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121212">
+  <title>Stish &amp; Mochi</title>
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121212;
+      --surface: #1a1a1c;
+      --surface-hover: #211d1a;
+      --border: rgba(249, 115, 22, 0.24);
+      --border-strong: rgba(249, 115, 22, 0.55);
+      --accent: #f97316;
+      --accent-deep: #ea580c;
+      --text: #faf5ee;
+      --muted: #a1a1aa;
+      --green: #22c55e;
+    }
 
-<style>
-  header {
-    display: flex;
-    align-items: center;
-  }
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
 
-  header h1 {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: #121212;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
 
-  header img {
-    width: 48px;
-    height: 48px;
-    object-fit: cover;
-    border-radius: 10px;
-  }
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background-image:
+        radial-gradient(ellipse 85% 45% at 50% 0%, rgba(234, 88, 12, 0.14), transparent 70%),
+        radial-gradient(circle at 85% 85%, rgba(249, 115, 22, 0.06), transparent 55%);
+      padding:
+        calc(18px + env(safe-area-inset-top))
+        20px
+        calc(20px + env(safe-area-inset-bottom));
+    }
 
-  .skip-reminder {
-    margin-top: 5rem;
-    font-size: 1.5rem;
-    text-align: center;
-  }
+    .shell {
+      width: 100%;
+      max-width: 440px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+    }
 
-  .autoload .skip-reminder {
-    display: none;
-  }
-</style>
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 2px;
+    }
 
-<header>
-  <h1><img src="icon.png" alt="Logo"> Start</h1>
-</header>
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 14px;
+      padding: 2px;
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.45), rgba(234, 88, 12, 0.12));
+      box-shadow: 0 0 22px rgba(234, 88, 12, 0.22);
+    }
 
-<main>
-  <nav>
-    <h2>Walt Disney World</h2>
-    <ul class="buttons">
-      <li><a href="https://disneyworld.disney.go.com/vas/">Lightning Lane</a></li>
-      <li><a href="https://vqguest-svc-wdw.wdprapps.disney.com/application/v1/guest/getQueues">Virtual Queue</a></li>
-    </ul>
+    .logo img {
+      display: block;
+      width: 46px;
+      height: 46px;
+      object-fit: cover;
+      border-radius: 12px;
+      background: #1c1c1e;
+    }
 
-    <h2>Disneyland</h2>
-    <ul class="buttons">
-      <li><a href="https://disneyland.disney.go.com/vas/">Lightning Lane</a></li>
-      <li><a href="https://vqguest-svc.wdprapps.disney.com/application/v1/guest/getQueues">Virtual Queue</a></li>
-    </ul>
-  </nav>
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #d4d4d8;
+      backdrop-filter: blur(8px);
+    }
 
-  <div class="skip-reminder">
-    <label><input type="checkbox"> <span>Skip bookmarklet reminder</span></label>
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
+      flex-shrink: 0;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+    }
+
+    .resort-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 138px;
+      padding: 24px 22px;
+      border-radius: 22px;
+      text-decoration: none;
+      color: var(--text);
+      background:
+        linear-gradient(145deg, rgba(249, 115, 22, 0.09) 0%, rgba(26, 26, 28, 0.96) 45%, #161618 100%);
+      border: 1px solid var(--border);
+      box-shadow:
+        0 14px 32px rgba(0, 0, 0, 0.45),
+        0 0 28px rgba(234, 88, 12, 0.1),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+    }
+
+    .resort-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 92% 50%, rgba(249, 115, 22, 0.14), transparent 58%);
+      pointer-events: none;
+    }
+
+    .resort-card:hover,
+    .resort-card:focus-visible {
+      border-color: var(--border-strong);
+      box-shadow:
+        0 16px 36px rgba(0, 0, 0, 0.55),
+        0 0 36px rgba(249, 115, 22, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      outline: none;
+    }
+
+    .resort-card:active {
+      transform: scale(0.98);
+      border-color: var(--accent);
+      background:
+        linear-gradient(145deg, rgba(249, 115, 22, 0.15) 0%, rgba(33, 29, 26, 0.98) 50%, #18181b 100%);
+    }
+
+    .card-copy {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .card-title {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      color: var(--text);
+    }
+
+    .card-subtitle {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.01em;
+    }
+
+    .castle-wrap {
+      position: relative;
+      z-index: 1;
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      color: rgba(249, 115, 22, 0.78);
+      filter: drop-shadow(0 4px 14px rgba(234, 88, 12, 0.26));
+    }
+
+    .castle-wdw {
+      width: 68px;
+      height: 76px;
+    }
+
+    .castle-dlr {
+      width: 82px;
+      height: 62px;
+    }
+
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 4px 2px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: #71717a;
+    }
+
+    footer .dot {
+      width: 6px;
+      height: 6px;
+    }
+  </style>
+</head>
+<body style="background-color:#121212">
+  <div class="shell">
+    <header>
+      <div class="logo">
+        <img src="icon.png" alt="Stish &amp; Mochi">
+      </div>
+      <div class="status-pill" aria-label="Status: Online">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Online</span>
+      </div>
+    </header>
+
+    <main>
+      <a class="resort-card" href="https://disneyworld.disney.go.com/vas/">
+        <div class="card-copy">
+          <span class="card-title">Walt Disney World</span>
+          <span class="card-subtitle">Orlando, Florida</span>
+        </div>
+        <div class="castle-wrap" aria-hidden="true">
+          <!-- Cinderella Castle silhouette (tall slender central spire) -->
+          <svg class="castle-wdw" viewBox="0 0 80 88" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <path d="M40 2 L41.5 14 L43 18 L43 29 L46 31 L46 40 L50 38 L52 27 L53.5 20 L55 27 L57 42 L61 42 L63 34 L64.5 29 L66 34 L67 52 L73 56 L73 84 L46 84 L46 72 C46 67 43.5 64 40 64 C36.5 64 34 67 34 72 L34 84 L7 84 L7 56 L13 52 L14 34 L15.5 29 L17 34 L19 42 L23 42 L25 27 L26.5 20 L28 27 L30 38 L34 40 L34 31 L37 29 L37 18 L38.5 14 Z"/>
+          </svg>
+        </div>
+      </a>
+
+      <a class="resort-card" href="https://disneyland.disney.go.com/vas/">
+        <div class="card-copy">
+          <span class="card-title">Disneyland Resort</span>
+          <span class="card-subtitle">Anaheim, California</span>
+        </div>
+        <div class="castle-wrap" aria-hidden="true">
+          <!-- Sleeping Beauty Castle silhouette (shorter, wider fairy-tale gable) -->
+          <svg class="castle-dlr" viewBox="0 0 96 72" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <path d="M48 10 L50 20 L53 24 L53 32 L62 40 L64 29 L66.5 22 L69 29 L70 43 L79 47 L79 43 L83 43 L83 47 L87 47 L87 43 L91 43 L91 66 L54 66 L54 55 C54 51 51.5 48 48 48 C44.5 48 42 51 42 55 L42 66 L5 66 L5 43 L9 43 L9 47 L13 47 L13 43 L17 43 L17 47 L26 43 L27 29 L29.5 22 L32 29 L34 40 L43 32 L43 24 L46 20 Z"/>
+          </svg>
+        </div>
+      </a>
+    </main>
+
+    <footer>
+      <span class="dot" aria-hidden="true"></span>
+      <span>Stish &amp; Mochi Edition</span>
+    </footer>
   </div>
-</main>
-
-<script>
-  const skipKey = 'bg1.skipReminder';
-  const skipChk = document.querySelector('.skip-reminder input');
-  skipChk.checked = localStorage.getItem(skipKey);
-  skipChk.addEventListener('change', () => {
-    localStorage.setItem(skipKey, skipChk.checked ? '1' : '');
-  })
-
-  function showReminder() {
-    if (skipChk.checked || document.body.classList.contains('autoload')) return;
-    alert('You will see an error code on the next page. This is normal. You need to run the BG1 Bookmarklet again to load the BG1 interface.');
-  }
-
-  document.querySelectorAll('.buttons a').forEach(a => {
-    a.addEventListener('click', showReminder);
-  });
-</script>
+</body>
+</html>
