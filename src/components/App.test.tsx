@@ -1,7 +1,6 @@
 import { AuthData, ReauthNeeded, authStore } from '@/api/auth';
 import { DARK_MODE_KEY } from '@/darkMode';
 import { fetchJson } from '@/fetch';
-import { DISCLAIMER_ACCEPTED_KEY } from '@/hooks/useDisclaimer';
 import { NEWS_VERSION_KEY } from '@/hooks/useNews';
 import kvdb from '@/kvdb';
 import { navigate } from '@/navigate';
@@ -44,16 +43,14 @@ describe('App', () => {
   beforeEach(() => {
     self.origin = 'https://disneyworld.disney.go.com';
     jest.clearAllMocks();
-    kvdb.set(DISCLAIMER_ACCEPTED_KEY, 1);
     kvdb.set(NEWS_VERSION_KEY, 1);
   });
 
-  it('shows Disclaimer if not yet accepted', async () => {
-    kvdb.delete(DISCLAIMER_ACCEPTED_KEY);
+  it('loads directly without showing Disclaimer', async () => {
     renderComponent();
-    await see.screen('Warning!');
-    click('Accept');
-    expect(kvdb.get(DISCLAIMER_ACCEPTED_KEY)).toBe(1);
+    await see.screen('LL');
+    see.no('Warning!');
+    see.no('Accept');
   });
 
   it('shows News if newer than last seen', async () => {

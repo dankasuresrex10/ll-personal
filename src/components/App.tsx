@@ -9,7 +9,6 @@ import ClientsContext, { createClients } from '@/contexts/ClientsContext';
 import ResortContext from '@/contexts/ResortContext';
 import { initDarkMode } from '@/darkMode';
 import { DateTime } from '@/datetime';
-import useDisclaimer from '@/hooks/useDisclaimer';
 import useNews from '@/hooks/useNews';
 import { navigate } from '@/navigate';
 import onVisible from '@/onVisible';
@@ -27,7 +26,6 @@ function disableDoubleTapZoom() {
 export default function App() {
   const [resort, setResort] = useState<Resort>();
   const [content, setContent] = useState(<div />);
-  const disclaimer = useDisclaimer();
   const news = useNews(NEWS_VERSION);
   const [loginRequired, requireLogin] = useState(() => {
     try {
@@ -88,7 +86,6 @@ export default function App() {
   }, [loginRequired]);
 
   return (
-    disclaimer ||
     news ||
     (loginRequired && resort && (
       <LoginForm
