@@ -40,7 +40,11 @@
 
 @layer base {
   html {
-    @apply touch-manipulation overflow-hidden bg-[#fcf6e3] text-black;
+    @apply touch-manipulation overflow-hidden;
+  }
+
+  html:not(.dark) {
+    @apply bg-[#fcf6e3] text-black;
     color-scheme: light;
   }
 

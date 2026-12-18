@@ -79,4 +79,13 @@ describe('darkMode', () => {
     applyDarkMode(false);
     expect(document.documentElement).not.toHaveClass('dark');
   });
+
+  it('never writes #fcf6e3 when applyDarkMode(true) is called', () => {
+    const spy = jest.spyOn(CSSStyleDeclaration.prototype, 'setProperty');
+    applyDarkMode(true);
+    const values = spy.mock.calls.map(([, val]) => val?.toLowerCase());
+    expect(values).not.toContain('#fcf6e3');
+    expect(values).toContain('#121212');
+    spy.mockRestore();
+  });
 });

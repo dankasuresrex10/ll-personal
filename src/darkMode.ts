@@ -17,21 +17,32 @@ export function isDarkMode(): boolean {
 }
 
 export function applyDarkMode(enabled: boolean): boolean {
-  const bg = enabled ? '#121212' : '#fcf6e3';
   const root = document.documentElement;
-  root.classList.toggle('dark', enabled);
-  root.style.colorScheme = enabled ? 'dark' : 'light';
-  root.style.setProperty('background-color', bg, 'important');
-  if (document.body) {
-    document.body.style.setProperty('background-color', bg, 'important');
-  }
   const appRoot = document.getElementById('root');
-  if (appRoot) {
-    appRoot.style.setProperty('background-color', bg, 'important');
+
+  if (enabled) {
+    root.classList.add('dark');
+    root.style.colorScheme = 'dark';
+    root.style.setProperty('background-color', '#121212', 'important');
+    document.body?.style.setProperty(
+      'background-color',
+      '#121212',
+      'important'
+    );
+    appRoot?.style.setProperty('background-color', '#121212', 'important');
+    replaceMetaAtEnd('color-scheme', 'dark');
+    replaceMetaAtEnd('theme-color', '#121212');
+    return true;
   }
-  replaceMetaAtEnd('color-scheme', enabled ? 'dark' : 'light');
-  replaceMetaAtEnd('theme-color', bg);
-  return enabled;
+
+  root.classList.remove('dark');
+  root.style.colorScheme = 'light';
+  root.style.setProperty('background-color', '#fcf6e3', 'important');
+  document.body?.style.setProperty('background-color', '#fcf6e3', 'important');
+  appRoot?.style.setProperty('background-color', '#fcf6e3', 'important');
+  replaceMetaAtEnd('color-scheme', 'light');
+  replaceMetaAtEnd('theme-color', '#fcf6e3');
+  return false;
 }
 
 export function initDarkMode(): boolean {
