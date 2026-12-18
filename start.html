@@ -199,19 +199,16 @@
       z-index: 1;
       flex-shrink: 0;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
       filter: drop-shadow(0 6px 16px rgba(234, 88, 12, 0.22));
     }
 
-    .castle-wdw {
-      width: 74px;
-      height: 80px;
-    }
-
-    .castle-dlr {
-      width: 90px;
-      height: 66px;
+    .castle-img {
+      height: 64px;
+      width: auto;
+      object-fit: contain;
+      opacity: 0.9;
     }
 
     footer {
@@ -251,26 +248,7 @@
           <span class="card-subtitle">Orlando, Florida</span>
         </div>
         <div class="castle-wrap" aria-hidden="true">
-          <!-- Cinderella Castle silhouette (tall Gothic spires, layered turrets, clock & archway) -->
-          <svg class="castle-wdw" viewBox="0 0 88 96" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="wdw-castle-grad" x1="0" y1="2" x2="0" y2="92" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#fb923c" stop-opacity="1"/>
-                <stop offset="46%" stop-color="#f97316" stop-opacity="0.92"/>
-                <stop offset="82%" stop-color="#ea580c" stop-opacity="0.58"/>
-                <stop offset="100%" stop-color="#ea580c" stop-opacity="0.16"/>
-              </linearGradient>
-            </defs>
-            <path fill="url(#wdw-castle-grad)" d="M44 2 L44.6 4.4 L49.5 5.9 L44.8 7.3 L45.5 14 L49 27 L50.5 27 L50.5 34.5 L53.5 34.5 L54.8 25 L56.5 17 L57 18.8 L60.2 19.8 L57.4 20.8 L58.2 25 L59.8 36 L63 36 L64.5 29 L66.5 22 L68.5 29 L70 41 L72.5 41 L72.5 43.5 L75 43.5 L75 41 L77.5 41 L77.5 43.5 L80 43.5 L80 41 L82 41 L82 58 L84.5 62 L84.5 92 L50 92 L50 78.5 A6 6 0 0 0 38 78.5 L38 92 L3.5 92 L3.5 62 L6 58 L6 41 L8 41 L8 43.5 L10.5 43.5 L10.5 41 L13 41 L13 43.5 L15.5 43.5 L15.5 41 L18 41 L19.5 29 L21.5 22 L23.5 29 L25 36 L28.2 36 L29.8 25 L31.5 17 L33.2 25 L34.5 34.5 L37.5 34.5 L37.5 27 L39 27 L42.5 14 L43.3 7.3 Z"/>
-            <!-- Architectural separation lines -->
-            <path d="M37.5 27 H50.5 M27 36 H34.5 M53.5 36 H61 M17.5 41 H25 M63 41 H70.5 M10 58 H78" stroke="#161618" stroke-width="0.9" stroke-opacity="0.75"/>
-            <!-- Clock cutout with subtle dial hands -->
-            <circle cx="44" cy="40.5" r="3.4" fill="#141416"/>
-            <circle cx="44" cy="40.5" r="2.2" stroke="#fb923c" stroke-width="0.55" stroke-opacity="0.75"/>
-            <path d="M44 40.5 V38.8 M44 40.5 L45.3 41.3" stroke="#fb923c" stroke-width="0.6" stroke-linecap="round" stroke-opacity="0.85"/>
-            <!-- Gothic lancet windows -->
-            <path fill="#141416" d="M40.2 32.5 V30 A0.8 0.8 0 0 1 41.8 30 V32.5 Z M43.2 32.5 V30 A0.8 0.8 0 0 1 44.8 30 V32.5 Z M46.2 32.5 V30 A0.8 0.8 0 0 1 47.8 30 V32.5 Z M30.5 44 V41 A1 1 0 0 1 32.5 41 V44 Z M55.5 44 V41 A1 1 0 0 1 57.5 41 V44 Z M30.5 54.5 V51.5 A1 1 0 0 1 32.5 51.5 V54.5 Z M55.5 54.5 V51.5 A1 1 0 0 1 57.5 51.5 V54.5 Z M20.5 50 V47.5 A1 1 0 0 1 22.5 47.5 V50 Z M65.5 50 V47.5 A1 1 0 0 1 67.5 47.5 V50 Z M26 70 V66.5 A1.2 1.2 0 0 1 28.4 66.5 V70 Z M59.6 70 V66.5 A1.2 1.2 0 0 1 62 66.5 V70 Z"/>
-          </svg>
+          <img src="assets/castle-wdw.png" alt="Cinderella Castle" class="castle-img wdw-castle">
         </div>
       </a>
 
@@ -280,22 +258,7 @@
           <span class="card-subtitle">Anaheim, California</span>
         </div>
         <div class="castle-wrap" aria-hidden="true">
-          <!-- Sleeping Beauty Castle silhouette (wider fairy-tale gables, round turrets, drawbridge) -->
-          <svg class="castle-dlr" viewBox="0 0 104 76" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="dlr-castle-grad" x1="0" y1="7" x2="0" y2="71" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#fb923c" stop-opacity="1"/>
-                <stop offset="46%" stop-color="#f97316" stop-opacity="0.92"/>
-                <stop offset="82%" stop-color="#ea580c" stop-opacity="0.58"/>
-                <stop offset="100%" stop-color="#ea580c" stop-opacity="0.16"/>
-              </linearGradient>
-            </defs>
-            <path fill="url(#dlr-castle-grad)" d="M52 7 L52.6 9.2 L57 10.6 L52.8 11.9 L53.4 17 L56 26 L62.5 34.5 L65.5 34.5 L68 25.5 L70.5 18.5 L73 25.5 L74.5 37.5 L77 37.5 L77 40 L79.8 40 L79.8 37.5 L82.6 37.5 L82.6 40 L85 40 L86.8 32.5 L88.8 27 L90.8 32.5 L92.6 40.5 L95 40.5 L95 43.2 L97.5 43.2 L97.5 40.5 L99.5 40.5 L99.5 71 L58.5 71 L58.5 57.5 A6.5 6.5 0 0 0 45.5 57.5 L45.5 71 L4.5 71 L4.5 40.5 L6.5 40.5 L6.5 43.2 L9 43.2 L9 40.5 L11.4 40.5 L13.2 32.5 L15.2 27 L17.2 32.5 L19 40 L21.4 40 L21.4 37.5 L24.2 37.5 L24.2 40 L27 40 L27 37.5 L29.5 37.5 L31 25.5 L33.5 18.5 L36 25.5 L38.5 34.5 L41.5 34.5 L48 26 L50.6 17 L51.4 11.9 Z"/>
-            <!-- Fairy-tale gables, turret eaves & drawbridge lines -->
-            <path d="M48 26 H56 M41 34.5 L52 26.5 L63 34.5 M44 43.5 L52 36.5 L60 43.5 M67.5 26 H73.5 M30.5 26 H36.5 M12.5 33 H18 M86 33 H91.5 M6 47.5 H98" stroke="#161618" stroke-width="0.95" stroke-opacity="0.78" stroke-linejoin="round"/>
-            <!-- Small dark arched window cutouts -->
-            <path fill="#141416" d="M51 33.5 V31 A1 1 0 0 1 53 31 V33.5 Z M32.5 34 V31.5 A1 1 0 0 1 34.5 31.5 V34 Z M69.5 34 V31.5 A1 1 0 0 1 71.5 31.5 V34 Z M32.5 45 V42.5 A1 1 0 0 1 34.5 42.5 V45 Z M69.5 45 V42.5 A1 1 0 0 1 71.5 42.5 V45 Z M14 45 V42.5 A1 1 0 0 1 16 42.5 V45 Z M88 45 V42.5 A1 1 0 0 1 90 42.5 V45 Z M25 56 V53 A1.2 1.2 0 0 1 27.4 53 V56 Z M76.6 56 V53 A1.2 1.2 0 0 1 79 53 V56 Z"/>
-          </svg>
+          <img src="assets/castle-dlr.png" alt="Sleeping Beauty Castle" class="castle-img dlr-castle">
         </div>
       </a>
     </main>
