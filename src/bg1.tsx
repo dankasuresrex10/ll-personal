@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import App from './components/App';
+import { initDarkMode } from './darkMode';
 
 main();
 
@@ -14,7 +15,9 @@ function main() {
   document.close();
   addViewportMeta();
   addBlankFavicon();
-  createAppRoot().render(
+  const rootElem = createAppRootElem();
+  initDarkMode();
+  createRoot(rootElem).render(
     <StrictMode>
       <App />
     </StrictMode>
@@ -36,6 +39,8 @@ function addBlankFavicon() {
   document.head.appendChild(link);
 }
 
-function createAppRoot() {
-  return createRoot(document.body.appendChild(document.createElement('div')));
+function createAppRootElem() {
+  const div = document.createElement('div');
+  div.id = 'root';
+  return document.body.appendChild(div);
 }

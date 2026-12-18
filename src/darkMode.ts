@@ -2,15 +2,14 @@ import kvdb from './kvdb';
 
 export const DARK_MODE_KEY = 'bg1.darkMode';
 
-function upsertMeta(name: string, content: string) {
-  const existing = [
-    ...document.querySelectorAll<HTMLMetaElement>(`meta[name="${name}"]`),
-  ];
-  const meta = existing[0] ?? document.createElement('meta');
-  for (const extra of existing.slice(1)) extra.remove();
+function replaceMetaAtEnd(name: string, content: string) {
+  for (const existing of document.querySelectorAll(`meta[name="${name}"]`)) {
+    existing.remove();
+  }
+  const meta = document.createElement('meta');
   meta.name = name;
   meta.content = content;
-  if (!meta.parentNode) document.head.appendChild(meta);
+  document.head.appendChild(meta);
 }
 
 export function isDarkMode(): boolean {
@@ -18,10 +17,20 @@ export function isDarkMode(): boolean {
 }
 
 export function applyDarkMode(enabled: boolean): boolean {
-  document.documentElement.classList.toggle('dark', enabled);
-  document.documentElement.style.colorScheme = enabled ? 'dark' : 'light';
-  upsertMeta('color-scheme', enabled ? 'dark' : 'light');
-  upsertMeta('theme-color', enabled ? '#1c1c1c' : '#fcf6e3');
+  const bg = enabled ? '#121212' : '#fcf6e3';
+  const root = document.documentElement;
+  root.classList.toggle('dark', enabled);
+  root.style.colorScheme = enabled ? 'dark' : 'light';
+  root.style.setProperty('background-color', bg, 'important');
+  if (document.body) {
+    document.body.style.setProperty('background-color', bg, 'important');
+  }
+  const appRoot = document.getElementById('root');
+  if (appRoot) {
+    appRoot.style.setProperty('background-color', bg, 'important');
+  }
+  replaceMetaAtEnd('color-scheme', enabled ? 'dark' : 'light');
+  replaceMetaAtEnd('theme-color', bg);
   return enabled;
 }
 

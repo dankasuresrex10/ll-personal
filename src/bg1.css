@@ -46,8 +46,10 @@
 
   /* True Dark Mode overrides (dark bars + subtle dividers, crisp text & buttons) */
   html.dark,
-  html.dark body {
-    background-color: #121212;
+  html.dark body,
+  html.dark body > div,
+  html.dark #root {
+    background-color: #121212 !important;
     color: #fcf6e3;
     color-scheme: dark;
   }
@@ -55,6 +57,10 @@
   html.dark {
     --color-fuchsia: #1c1c1c;
     --color-fuchsia-d: #0a0a0a;
+  }
+
+  html.dark .bg-bg1-blue {
+    background-color: #1c1c1c !important;
   }
 
   html.dark .dividers > :not(:first-child) {
