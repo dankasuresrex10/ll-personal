@@ -1,10 +1,6 @@
-name: Build BG1 to goofy
+name: Build BG1 to mochi
 
 on:
-  push:
-    branches:
-      - mickey
-      - "UI-Changes"
   workflow_dispatch:
 
 permissions:
@@ -30,11 +26,11 @@ jobs:
           echo "export default {};" > src/api/diu.ts
           npx vite build
 
-      - name: Push built files to goofy
+      - name: Push built files to mochi
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
-          publish_branch: goofy
+          publish_branch: mochi
           keep_files: true
           commit_message: "Auto-build from ${{ github.ref_name }}"
