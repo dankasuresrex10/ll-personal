@@ -102,7 +102,9 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   const initialTimeRef = useRef<Map<string, number | null>>(new Map());
   const scopeRef = useRef('');
   const prevExperiencesRef = useRef(experiences);
-  const pollRef = useRef<() => Promise<RefreshStatus>>(async () => 'ok');
+  const pollRef = useRef<
+    (options?: { forceFresh?: boolean }) => Promise<RefreshStatus>
+  >(async () => 'ok');
   const soundRef = useRef<AlertSoundPlayer | null>(null);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
@@ -127,8 +129,8 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     experience: FlexExperience;
   } | null>(null);
 
-  pollRef.current = async () => {
-    if (pollExperiences) return pollExperiences();
+  pollRef.current = async options => {
+    if (pollExperiences) return pollExperiences(options);
     refreshExperiences();
     return 'ok';
   };
@@ -232,6 +234,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     let timeoutId: number | undefined;
     let backoffMs = 0;
     let isInFlight = false;
+    let pollGen = 0;
 
     const scheduleNext = (delayMs: number) => {
       if (cancelled || document.hidden) return;
@@ -245,12 +248,13 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       Math.floor(Math.random() * (WATCH_MAX_MS - WATCH_MIN_MS + 1)) +
       WATCH_MIN_MS;
 
-    const runPoll = async () => {
-      if (cancelled || document.hidden || isInFlight) return;
+    const runPoll = async (forceFresh = false) => {
+      if (cancelled || document.hidden || (!forceFresh && isInFlight)) return;
+      const gen = ++pollGen;
       isInFlight = true;
-      const status = await pollRef.current();
+      const status = await pollRef.current({ forceFresh });
+      if (cancelled || gen !== pollGen) return;
       isInFlight = false;
-      if (cancelled) return;
 
       if (status === 'ok') {
         backoffMs = 0;
@@ -275,12 +279,12 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       if (document.hidden) {
         window.clearTimeout(timeoutId);
         timeoutId = undefined;
+        pollGen++;
+        isInFlight = false;
       } else {
         backoffMs = 0;
         setIsRetrying(false);
-        if (!isInFlight) {
-          void runPoll();
-        }
+        void runPoll(true);
       }
     };
 

@@ -9,7 +9,9 @@ export type RefreshStatus = 'ok' | 'rate_limited' | 'error';
 interface ExperiencesState {
   experiences: Experience[];
   refreshExperiences: ReturnType<typeof useThrottleable>;
-  pollExperiences?: () => Promise<RefreshStatus>;
+  pollExperiences?: (options?: {
+    forceFresh?: boolean;
+  }) => Promise<RefreshStatus>;
   loaderElem: ReturnType<typeof useDataLoader>['loaderElem'];
 }
 

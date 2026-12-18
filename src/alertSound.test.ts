@@ -173,4 +173,34 @@ describe('createAlertSoundPlayer', () => {
     player.dispose();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-chime');
   });
+
+  it('aborts in-flight MP3 preload on dispose without creating an orphan Blob URL', async () => {
+    const fakeBlob = new Blob(['mp3'], { type: 'audio/mpeg' });
+    let resolveFetch!: (res: {
+      ok: boolean;
+      blob: () => Promise<Blob>;
+    }) => void;
+    let passedSignal: AbortSignal | undefined;
+    globalThis.fetch = jest.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) => {
+        passedSignal = init?.signal ?? undefined;
+        return new Promise(resolve => {
+          resolveFetch = resolve;
+        });
+      }
+    ) as unknown as typeof fetch;
+    URL.createObjectURL = jest.fn(() => 'blob:orphan');
+
+    mockAudio(jest.fn().mockResolvedValue(undefined));
+    const player = createAlertSoundPlayer();
+    player.unlock();
+    expect(passedSignal?.aborted).toBe(false);
+
+    player.dispose();
+    expect(passedSignal?.aborted).toBe(true);
+
+    resolveFetch({ ok: true, blob: jest.fn().mockResolvedValue(fakeBlob) });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
 });

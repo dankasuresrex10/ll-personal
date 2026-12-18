@@ -86,6 +86,8 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
   let htmlUnlocked = false;
   let cachedMp3BlobUrl: string | null = null;
   let preloadStarted = false;
+  let disposed = false;
+  let preloadController: AbortController | null = null;
 
   const ensureAudioElem = () => {
     if (!audioElem && typeof Audio !== 'undefined') {
@@ -98,6 +100,7 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
 
   const preloadMp3Blob = () => {
     if (
+      disposed ||
       preloadStarted ||
       cachedMp3BlobUrl ||
       typeof fetch !== 'function' ||
@@ -109,6 +112,7 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
     preloadStarted = true;
     const controller =
       typeof AbortController !== 'undefined' ? new AbortController() : null;
+    preloadController = controller;
     const timeoutId = controller
       ? setTimeout(() => controller.abort(), MP3_PRELOAD_TIMEOUT_MS)
       : undefined;
@@ -117,13 +121,14 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
       ...(controller ? { signal: controller.signal } : {}),
     })
       .then(res => {
-        if (!res.ok) {
+        if (disposed || !res.ok) {
           preloadStarted = false;
           return null;
         }
         return res.blob();
       })
       .then(blob => {
+        if (disposed) return;
         if (blob && blob.size > 0) {
           cachedMp3BlobUrl = URL.createObjectURL(blob);
         } else {
@@ -134,6 +139,9 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
         preloadStarted = false;
       })
       .finally(() => {
+        if (preloadController === controller) {
+          preloadController = null;
+        }
         if (timeoutId !== undefined) clearTimeout(timeoutId);
       });
   };
@@ -274,6 +282,9 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
   };
 
   const dispose = () => {
+    disposed = true;
+    preloadController?.abort();
+    preloadController = null;
     htmlUnlocked = false;
     preloadStarted = false;
     if (cachedMp3BlobUrl && typeof URL?.revokeObjectURL === 'function') {

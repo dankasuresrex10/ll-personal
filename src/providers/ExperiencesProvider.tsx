@@ -40,9 +40,10 @@ export default function ExperiencesProvider({
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
   const inFlightPollRef = useRef<Promise<RefreshStatus> | null>(null);
+  const pollEpochRef = useRef(0);
 
   const fetchExperiences = useCallback(
-    async (requestScope: string) => {
+    async (requestScope: string, expectedPollEpoch?: number) => {
       const showsPromise = liveData.shows(park).catch(error => {
         console.error(error);
         return {};
@@ -53,7 +54,11 @@ export default function ExperiencesProvider({
         ...shows,
         ...Object.fromEntries(flexExps.map(exp => [exp.id, exp])),
       };
-      if (scopeRef.current === requestScope) {
+      if (
+        scopeRef.current === requestScope &&
+        (expectedPollEpoch === undefined ||
+          pollEpochRef.current === expectedPollEpoch)
+      ) {
         setExperiences(Object.values(exps));
       }
     },
@@ -67,27 +72,37 @@ export default function ExperiencesProvider({
     }, [scopeKey, fetchExperiences, loadData])
   );
 
-  const pollExperiences = useCallback(async (): Promise<RefreshStatus> => {
-    if (inFlightPollRef.current) return inFlightPollRef.current;
-    const requestScope = scopeKey;
-    let promise: Promise<RefreshStatus> | null = null;
-    promise = (async (): Promise<RefreshStatus> => {
-      try {
-        await fetchExperiences(requestScope);
-        return 'ok';
-      } catch (error) {
-        return classifyError(error);
-      } finally {
-        if (inFlightPollRef.current === promise) {
-          inFlightPollRef.current = null;
-        }
+  const pollExperiences = useCallback(
+    async ({ forceFresh = false } = {}): Promise<RefreshStatus> => {
+      if (!forceFresh && inFlightPollRef.current) {
+        return inFlightPollRef.current;
       }
-    })();
-    inFlightPollRef.current = promise;
-    return promise;
-  }, [scopeKey, fetchExperiences]);
+      const requestScope = scopeKey;
+      const myPollEpoch = ++pollEpochRef.current;
+      if (forceFresh) {
+        inFlightPollRef.current = null;
+      }
+      let promise: Promise<RefreshStatus> | null = null;
+      promise = (async (): Promise<RefreshStatus> => {
+        try {
+          await fetchExperiences(requestScope, myPollEpoch);
+          return 'ok';
+        } catch (error) {
+          return classifyError(error);
+        } finally {
+          if (inFlightPollRef.current === promise) {
+            inFlightPollRef.current = null;
+          }
+        }
+      })();
+      inFlightPollRef.current = promise;
+      return promise;
+    },
+    [scopeKey, fetchExperiences]
+  );
 
   useLayoutEffect(() => {
+    pollEpochRef.current++;
     inFlightPollRef.current = null;
     setExperiences([]);
   }, [park, bookingDate]);

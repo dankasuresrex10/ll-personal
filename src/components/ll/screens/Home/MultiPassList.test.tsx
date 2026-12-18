@@ -462,6 +462,36 @@ describe('MultiPassList', () => {
     });
     expect(ll.experiences).toHaveBeenCalledTimes(5);
     see('Watching');
+
+    // Simulate iOS sleep while a poll is frozen mid-request, then wake later:
+    // the fresh wake request must succeed and ignore the late pre-sleep failure
+    let rejectStalePoll!: (err: unknown) => void;
+    ll.experiences.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectStalePoll = reject;
+        })
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(6);
+
+    // Tab sleeps mid-request, then wakes up with a fresh resolving request
+    ll.experiences.mockResolvedValueOnce([bz, sm]);
+    await act(async () => {
+      toggleVisibility(); // hidden
+      toggleVisibility(); // visible -> triggers forceFresh poll
+      await Promise.resolve();
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(7);
+
+    // Even when the frozen pre-sleep request later rejects, Watching stays green
+    await act(async () => {
+      rejectStalePoll(new Error('Stale pre-sleep socket timeout'));
+      await Promise.resolve();
+    });
+    see('Watching');
   });
 
   it('acquires and releases screen wake lock while watching', async () => {
