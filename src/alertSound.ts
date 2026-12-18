@@ -1,3 +1,6 @@
+export const ALERT_CHIME_MP3_URL =
+  'https://dankasuresrex10.github.io/ll-personal/alert-chime.mp3';
+
 function encodeWav(samples: Float32Array, sampleRate = 22050): string {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
@@ -88,18 +91,19 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
   };
 
   const unlock = () => {
-    // 1. Unlock HTMLAudioElement on media channel (works even when iPhone Silent switch is on)
+    // 1. Unlock HTMLAudioElement synchronously with silent WAV on media channel
     try {
       const elem = ensureAudioElem();
       if (elem) {
-        elem.src = getSilentWavUrl();
+        const silent = getSilentWavUrl();
+        elem.src = silent;
         elem.volume = 0.01;
         const p = elem.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
-            if (elem.src === getSilentWavUrl()) {
+            if (elem.src === silent) {
               elem.pause();
-              elem.src = getChimeWavUrl();
+              elem.src = ALERT_CHIME_MP3_URL;
               elem.volume = 1;
               elem.load();
             }
@@ -126,6 +130,28 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
     } catch {
       // Ignore audio errors if blocked by browser
     }
+  };
+
+  const playHtmlAudio = async (src: string): Promise<boolean> => {
+    try {
+      const elem = ensureAudioElem();
+      if (!elem) return false;
+      if (elem.src !== src) elem.src = src;
+      elem.volume = 1;
+      try {
+        elem.currentTime = 0;
+      } catch {
+        // Ignore if metadata is not loaded yet
+      }
+      const p = elem.play();
+      if (p && typeof p.then === 'function') {
+        await p;
+        return true;
+      }
+    } catch {
+      // Caller handles fallback
+    }
+    return false;
   };
 
   const playWebAudio = async () => {
@@ -158,22 +184,8 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
   };
 
   const play = async () => {
-    try {
-      const elem = ensureAudioElem();
-      if (elem) {
-        const chime = getChimeWavUrl();
-        if (elem.src !== chime) elem.src = chime;
-        elem.volume = 1;
-        elem.currentTime = 0;
-        const p = elem.play();
-        if (p && typeof p.then === 'function') {
-          await p;
-          return;
-        }
-      }
-    } catch {
-      // Fall back to Web Audio if HTMLAudio playback was rejected
-    }
+    if (await playHtmlAudio(ALERT_CHIME_MP3_URL)) return;
+    if (await playHtmlAudio(getChimeWavUrl())) return;
 
     try {
       await playWebAudio();
