@@ -9,15 +9,18 @@ import Tab from '@/components/Tab';
 import { Time } from '@/components/Time';
 import BookingDateContext from '@/contexts/BookingDateContext';
 import ClientsContext from '@/contexts/ClientsContext';
-import ExperiencesContext from '@/contexts/ExperiencesContext';
+import ExperiencesContext, {
+  RefreshStatus,
+} from '@/contexts/ExperiencesContext';
 import NavContext from '@/contexts/NavContext';
 import ParkContext from '@/contexts/ParkContext';
 import PlansContext from '@/contexts/PlansContext';
 import RebookingContext from '@/contexts/RebookingContext';
 import ResortContext from '@/contexts/ResortContext';
 import ThemeContext from '@/contexts/ThemeContext';
-import { DateTime, parkDate, upcomingTimes } from '@/datetime';
+import { DateTime, formatTime, parkDate, upcomingTimes } from '@/datetime';
 import useSavedParty from '@/hooks/useSavedParty';
+import useScreenState from '@/hooks/useScreenState';
 import CheckmarkIcon from '@/icons/CheckmarkIcon';
 import DropIcon from '@/icons/DropIcon';
 import { IconProps } from '@/icons/Icon';
@@ -37,24 +40,55 @@ import Legend, { Symbol } from './Legend';
 import ParkSelect from './ParkSelect';
 import StandbyTime from './StandbyTime';
 import TimeBanner from './TimeBanner';
-import useSort, { Sorter } from './useSort';
 
 const LP_MIN_STANDBY = 30;
 const LP_MAX_LL_WAIT = 60;
-const WATCH_MIN_MS = 2000;
-const WATCH_MAX_MS = 5000;
+const WATCH_MIN_MS = 1000;
+const WATCH_MAX_MS = 3500;
+const BACKOFF_INITIAL_MS = 4000;
+const BACKOFF_MAX_MS = 16000;
 export const STARRED_KEY = 'bg1.genie.tipBoard.starred';
+export const STAR_WINDOWS_KEY = 'bg1.genie.tipBoard.starWindows';
 const LIGHTNING_PICK = 'Lightning Pick';
 const BOOKED = 'Booked';
+
+export type WatchWindow = 'any' | 30 | 45 | 60;
+
+const WATCH_WINDOWS: { value: WatchWindow; label: string }[] = [
+  { value: 'any', label: 'Anytime' },
+  { value: 30, label: '30m' },
+  { value: 45, label: '45m' },
+  { value: 60, label: '1h' },
+];
 
 export interface ExtFlexExp extends FlexExperience {
   booked: boolean;
   lp: boolean;
   starred: boolean;
   starRank?: number;
+  watchWindow: WatchWindow;
 }
 
+type AutoRefreshStatus = 'idle' | 'watching' | 'retrying';
+
+const sortSoonestAvailable = (a: FlexExperience, b: FlexExperience) =>
+  Number(b?.flex?.available) - Number(a?.flex?.available) ||
+  +(a?.flex?.nextAvailableTime ?? 86400) -
+    +(b?.flex?.nextAvailableTime ?? 86400) ||
+  a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+
 const isExperienced = (exp: ExtFlexExp) => exp.experienced && !exp.starred;
+
+function sanitizeWatchWindows(raw: unknown): Record<string, WatchWindow> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, WatchWindow> = {};
+  for (const [id, win] of Object.entries(raw as Record<string, unknown>)) {
+    if (win === 'any' || win === 30 || win === 45 || win === 60) {
+      out[id] = win;
+    }
+  }
+  return out;
+}
 
 export default function MultiPassList({ ref }: HomeTabProps) {
   useSavedParty();
@@ -62,15 +96,13 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   const { goTo } = use(NavContext);
   const { park } = use(ParkContext);
   const rebooking = use(RebookingContext);
-  const { experiences, refreshExperiences, loaderElem } =
+  const { experiences, refreshExperiences, pollExperiences, loaderElem } =
     use(ExperiencesContext);
   const { bookingDate } = use(BookingDateContext);
-  const { sortType, sorter, SortSelect } = useSort();
-  const firstUpdate = useRef(true);
-  const soldOutRef = useRef<Set<string>>(new Set());
+  const initialTimeRef = useRef<Map<string, number | null>>(new Map());
   const scopeRef = useRef('');
   const prevExperiencesRef = useRef(experiences);
-  const refreshRef = useRef(refreshExperiences);
+  const pollRef = useRef<() => Promise<RefreshStatus>>(async () => 'ok');
   const soundRef = useRef<AlertSoundPlayer | null>(null);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
@@ -82,16 +114,24 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     const ids = kvdb.get<string[]>(STARRED_KEY) ?? [];
     return new Set(Array.isArray(ids) ? ids : []);
   });
-  const [maxWaitMin, setMaxWaitMin] = useState<number>(30);
+  const [starWindows, setStarWindows] = useState<Record<string, WatchWindow>>(
+    () =>
+      sanitizeWatchWindows(
+        kvdb.get<Record<string, WatchWindow>>(STAR_WINDOWS_KEY)
+      )
+  );
   const [isWatching, setIsWatching] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [matchedRide, setMatchedRide] = useState<{
     message: string;
     experience: FlexExperience;
   } | null>(null);
 
-  useEffect(() => {
-    refreshRef.current = refreshExperiences;
-  }, [refreshExperiences]);
+  pollRef.current = async () => {
+    if (pollExperiences) return pollExperiences();
+    refreshExperiences();
+    return 'ok';
+  };
 
   useEffect(() => {
     return () => {
@@ -105,72 +145,156 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     kvdb.set<string[]>(STARRED_KEY, [...starred]);
   }, [starred]);
 
-  function toggleStar({ id }: { id: string }) {
-    setStarred(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
+  useEffect(() => {
+    kvdb.set<Record<string, WatchWindow>>(STAR_WINDOWS_KEY, starWindows);
+  }, [starWindows]);
+
+  const today = parkDate();
+  const isBookingToday = bookingDate === today;
+  const { isActiveScreen } = useScreenState();
+  const isModifying = !!rebooking.current;
+  const modifiedBooking = rebooking.current;
+  const dropTime = upcomingTimes(park.dropTimes)[0];
+  const scopeKey = `${park.id}:${bookingDate}`;
+
+  function snapshotStarred(ids: Iterable<string>, currentExps: Experience[]) {
+    const expById = new Map(currentExps.map(e => [e.id, e]));
+    const nextSnapshots = new Map<string, number | null>();
+    for (const id of ids) {
+      const exp = expById.get(id);
+      const time = exp?.flex?.nextAvailableTime;
+      nextSnapshots.set(id, time ? +time : null);
+    }
+    initialTimeRef.current = nextSnapshots;
+  }
+
+  function toggleStar(exp: { id: string; flex?: FlexExperience['flex'] }) {
+    getSound().unlock();
+    const removing = starred.has(exp.id);
+    const next = new Set(starred);
+    if (removing) {
+      next.delete(exp.id);
+      initialTimeRef.current.delete(exp.id);
+    } else {
+      next.add(exp.id);
+      if (!isWatching) {
+        snapshotStarred(next, experiences);
       }
-      return next;
-    });
+      initialTimeRef.current.set(
+        exp.id,
+        exp.flex?.nextAvailableTime ? +exp.flex.nextAvailableTime : null
+      );
+    }
+    setStarred(next);
+    setMatchedRide(null);
+    if (removing) {
+      if (next.size === 0) {
+        setIsWatching(false);
+        setIsRetrying(false);
+      }
+    } else if (isBookingToday) {
+      setIsRetrying(false);
+      setIsWatching(true);
+    }
+  }
+
+  function setWatchWindow(id: string, win: WatchWindow) {
+    getSound().unlock();
+    setStarWindows(prev => ({ ...prev, [id]: win }));
     setMatchedRide(null);
   }
 
   useEffect(() => {
-    if (!firstUpdate.current) ref.current?.scroll(0, 0);
-  }, [sortType, ref]);
-
-  useEffect(() => {
-    firstUpdate.current = false;
-  }, []);
-
-  const today = parkDate();
-  const isBookingToday = bookingDate === today;
-  const isModifying = !!rebooking.current;
-  const dropTime = upcomingTimes(park.dropTimes)[0];
-  const scopeKey = `${park.id}:${bookingDate}`;
-
-  useEffect(() => {
     if (scopeRef.current !== scopeKey) {
       scopeRef.current = scopeKey;
-      soldOutRef.current = new Set();
+      initialTimeRef.current = new Map();
       prevExperiencesRef.current = [];
       setIsWatching(false);
+      setIsRetrying(false);
       setMatchedRide(null);
     }
   }, [scopeKey]);
 
   useEffect(() => {
-    if (starred.size === 0 || !isBookingToday) {
+    if (!isBookingToday || !isActiveScreen) {
       setIsWatching(false);
+      setIsRetrying(false);
     }
-  }, [starred.size, isBookingToday]);
+  }, [isBookingToday, isActiveScreen]);
 
   useEffect(() => {
-    if (!isWatching || !isBookingToday || starred.size === 0) return;
+    if (!isWatching || !isBookingToday || !isActiveScreen) {
+      setIsRetrying(false);
+      return;
+    }
 
-    let timeoutId: number;
     let cancelled = false;
+    let timeoutId: number | undefined;
+    let backoffMs = 0;
+    let isInFlight = false;
 
-    const scheduleNext = () => {
-      const delay =
-        Math.floor(Math.random() * (WATCH_MAX_MS - WATCH_MIN_MS + 1)) +
-        WATCH_MIN_MS;
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled || document.hidden) return;
+      window.clearTimeout(timeoutId);
       timeoutId = window.setTimeout(() => {
-        if (cancelled) return;
-        refreshRef.current();
-        scheduleNext();
-      }, delay);
+        void runPoll();
+      }, delayMs);
     };
 
-    scheduleNext();
+    const nextNormalDelay = () =>
+      Math.floor(Math.random() * (WATCH_MAX_MS - WATCH_MIN_MS + 1)) +
+      WATCH_MIN_MS;
+
+    const runPoll = async () => {
+      if (cancelled || document.hidden || isInFlight) return;
+      isInFlight = true;
+      const status = await pollRef.current();
+      isInFlight = false;
+      if (cancelled) return;
+
+      if (status === 'ok') {
+        backoffMs = 0;
+        setIsRetrying(false);
+        if (!document.hidden) {
+          scheduleNext(nextNormalDelay());
+        }
+      } else {
+        backoffMs =
+          backoffMs === 0
+            ? BACKOFF_INITIAL_MS
+            : Math.min(backoffMs * 2, BACKOFF_MAX_MS);
+        setIsRetrying(true);
+        if (!document.hidden) {
+          scheduleNext(backoffMs);
+        }
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (cancelled) return;
+      if (document.hidden) {
+        window.clearTimeout(timeoutId);
+        timeoutId = undefined;
+      } else {
+        backoffMs = 0;
+        setIsRetrying(false);
+        if (!isInFlight) {
+          void runPoll();
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) {
+      void runPoll();
+    }
+
     return () => {
       cancelled = true;
       window.clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [isWatching, isBookingToday, starred.size]);
+  }, [isWatching, isBookingToday, isActiveScreen]);
 
   useEffect(() => {
     const wakeLock = getWakeLock();
@@ -190,7 +314,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     };
   }, [isWatching]);
 
-  // Evaluate starred rides on experience updates (in star priority order)
+  // Evaluate starred rides on experience updates
   useEffect(() => {
     if (experiences.length === 0) return;
     const experiencesUpdated = prevExperiencesRef.current !== experiences;
@@ -198,61 +322,123 @@ export default function MultiPassList({ ref }: HomeTabProps) {
     if (!experiencesUpdated || !isBookingToday || starred.size === 0) return;
 
     const now = +DateTime.now().time;
-    const maxWaitSec = maxWaitMin * 60;
     const expById = new Map(experiences.map(e => [e.id, e]));
-    const nextSoldOut = new Set<string>();
+    const modifiedExpId = modifiedBooking?.experience.id;
+    const modifiedStartSec = modifiedBooking
+      ? +modifiedBooking.start.time
+      : undefined;
 
-    let hit: FlexExperience | undefined;
-    let wasSoldOutHit = false;
+    interface MatchCandidate {
+      exp: FlexExperience;
+      offeredSec: number;
+      starRank: number;
+      isCurrentModified: boolean;
+      message: string;
+    }
+
+    const matches: MatchCandidate[] = [];
+    let starRank = 0;
 
     for (const id of starred) {
       const exp = expById.get(id);
       if (!exp || !exp.flex) continue;
+      starRank++;
       const flexExp = exp as FlexExperience;
       const nextTime = flexExp.flex.nextAvailableTime;
+      const win = starWindows[id] ?? 'any';
 
       if (!nextTime) {
-        nextSoldOut.add(id);
+        // Sold-out rides become eligible for any subsequent drop
+        initialTimeRef.current.set(id, null);
         continue;
       }
 
-      const wasSoldOut = soldOutRef.current.has(id);
-      const diff = +nextTime - now;
-      const inWindow = diff >= -60 && diff <= maxWaitSec;
+      const offeredSec = +nextTime;
+      const isCurrentModified = isModifying && modifiedExpId === id;
 
-      if (!hit && (inWindow || wasSoldOut)) {
-        hit = flexExp;
-        wasSoldOutHit = wasSoldOut && !inWindow;
+      if (!initialTimeRef.current.has(id)) {
+        initialTimeRef.current.set(id, offeredSec);
+        // For Anytime on a non-modified open ride, initial arrival is only a snapshot
+        if (win === 'any' && !isCurrentModified) continue;
+      }
+
+      if (win === 'any') {
+        if (isCurrentModified && modifiedStartSec !== undefined) {
+          if (offeredSec < modifiedStartSec) {
+            matches.push({
+              exp: flexExp,
+              offeredSec,
+              starRank,
+              isCurrentModified: true,
+              message: `${flexExp.name} improved to ${formatTime(nextTime)}!`,
+            });
+          }
+        } else {
+          const baseline = initialTimeRef.current.get(id);
+          if (baseline === null) {
+            matches.push({
+              exp: flexExp,
+              offeredSec,
+              starRank,
+              isCurrentModified: false,
+              message: `${flexExp.name} just dropped ${formatTime(nextTime)}!`,
+            });
+          } else if (typeof baseline === 'number' && offeredSec < baseline) {
+            matches.push({
+              exp: flexExp,
+              offeredSec,
+              starRank,
+              isCurrentModified: false,
+              message: `${flexExp.name} moved earlier to ${formatTime(nextTime)}!`,
+            });
+          }
+        }
+      } else {
+        const diff = offeredSec - now;
+        if (diff >= -60 && diff <= win * 60) {
+          matches.push({
+            exp: flexExp,
+            offeredSec,
+            starRank,
+            isCurrentModified,
+            message: `${flexExp.name} is open at ${formatTime(nextTime)}!`,
+          });
+        }
       }
     }
 
-    soldOutRef.current = nextSoldOut;
-
-    if (isWatching && hit) {
-      const message = wasSoldOutHit
-        ? `${hit.name} just dropped a time!`
-        : `${hit.name} is available within ${maxWaitMin} min!`;
+    if (isWatching && isActiveScreen && matches.length > 0) {
+      matches.sort(
+        (a, b) =>
+          +b.isCurrentModified - +a.isCurrentModified ||
+          a.offeredSec - b.offeredSec ||
+          a.starRank - b.starRank
+      );
+      const best = matches[0]!;
       setIsWatching(false);
-      setMatchedRide({ message, experience: hit });
+      setIsRetrying(false);
+      setMatchedRide({ message: best.message, experience: best.exp });
       void getSound().play();
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 
-      // Auto-open BookExperience if eligible while watching
+      // Auto-open BookExperience if eligible while watching (never auto-submit)
       const canBookNow =
         ll.rules.book &&
         (isModifying || !ll.nextBookTime || now >= +ll.nextBookTime);
 
       if (canBookNow) {
-        goTo(<BookExperience experience={hit} />);
+        goTo(<BookExperience experience={best.exp} />);
       }
     }
   }, [
     experiences,
     starred,
-    maxWaitMin,
+    starWindows,
     isBookingToday,
     isWatching,
+    isActiveScreen,
     isModifying,
+    modifiedBooking,
     ll,
     goTo,
   ]);
@@ -260,29 +446,24 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   function toggleWatching() {
     if (isWatching) {
       setIsWatching(false);
+      setIsRetrying(false);
       void getWakeLock().release();
       return;
     }
+    if (!isBookingToday) return;
     getSound().unlock();
     void getWakeLock().acquire();
     setMatchedRide(null);
-    const expById = new Map(experiences.map(e => [e.id, e]));
-    const initialSoldOut = new Set<string>();
-    for (const id of starred) {
-      const exp = expById.get(id);
-      if (exp?.flex && !exp.flex.nextAvailableTime) {
-        initialSoldOut.add(id);
-      }
-    }
-    soldOutRef.current = initialSoldOut;
+    setIsRetrying(false);
+    snapshotStarred(starred, experiences);
     setIsWatching(true);
-    refreshExperiences();
   }
 
-  const parkStarredCount = experiences.filter(
-    exp => !!exp.flex && starred.has(exp.id)
-  ).length;
-  const watchingCount = parkStarredCount || starred.size;
+  const autoRefreshStatus: AutoRefreshStatus = !isWatching
+    ? 'idle'
+    : isRetrying
+      ? 'retrying'
+      : 'watching';
 
   return (
     <Tab
@@ -290,7 +471,11 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       buttons={
         <>
           {ll.rules.prebook && <BookingDateSelect />}
-          <SortSelect />
+          <AutoRefreshPill
+            status={autoRefreshStatus}
+            disabled={!isBookingToday}
+            onClick={toggleWatching}
+          />
           <ParkSelect />
           <RefreshButton
             name="Experiences"
@@ -314,83 +499,35 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       <Experiences
         experiences={experiences}
         park={park}
-        sorter={sorter}
         starred={starred}
+        starWindows={starWindows}
         toggleStar={toggleStar}
+        setWatchWindow={setWatchWindow}
       />
-      {((starred.size > 0 && isBookingToday) || matchedRide) && (
+      {matchedRide && (
         <div className="sticky bottom-2 z-10 mt-3 flex flex-col items-center gap-2 pointer-events-none">
-          {matchedRide && (
-            <div
-              role="status"
-              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-emerald-400 bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg dark:bg-emerald-950/95 dark:text-emerald-100"
-            >
-              <span className="truncate">⚡ {matchedRide.message}</span>
-              {ll.rules.book && (
-                <button
-                  onClick={() =>
-                    goTo(<BookExperience experience={matchedRide.experience} />)
-                  }
-                  className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-emerald-900"
-                >
-                  Book
-                </button>
-              )}
+          <div
+            role="status"
+            className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-emerald-400 bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg dark:bg-emerald-950/95 dark:text-emerald-100"
+          >
+            <span className="truncate">⚡ {matchedRide.message}</span>
+            {ll.rules.book && (
               <button
-                onClick={() => setMatchedRide(null)}
-                className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold"
+                onClick={() =>
+                  goTo(<BookExperience experience={matchedRide.experience} />)
+                }
+                className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-emerald-900"
               >
-                Dismiss
+                Book
               </button>
-            </div>
-          )}
-          {starred.size > 0 && isBookingToday && (
-            <div
-              data-testid="watching-pill"
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-100/95 px-3 py-1.5 text-xs font-semibold text-amber-950 shadow-lg backdrop-blur-md dark:border-amber-400/60 dark:bg-neutral-900/95 dark:text-amber-200"
+            )}
+            <button
+              onClick={() => setMatchedRide(null)}
+              className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold"
             >
-              <span
-                aria-label={`Watching ${watchingCount} ride${watchingCount > 1 ? 's' : ''}`}
-              >
-                ★ {watchingCount}
-              </span>
-              {isModifying && (
-                <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900 dark:text-amber-300">
-                  Mod
-                </span>
-              )}
-              <label className="flex items-center gap-1">
-                <span className="sr-only">Alert within</span>
-                <select
-                  aria-label="Alert within"
-                  value={maxWaitMin}
-                  onChange={e => {
-                    setMaxWaitMin(Number(e.target.value));
-                    setMatchedRide(null);
-                  }}
-                  className="rounded-full border border-amber-400/70 bg-white px-2 py-0.5 text-xs font-semibold text-amber-950 dark:border-amber-400/50 dark:bg-neutral-800 dark:text-amber-100"
-                >
-                  <option value={15}>≤ 15m</option>
-                  <option value={30}>≤ 30m</option>
-                  <option value={45}>≤ 45m</option>
-                  <option value={60}>≤ 60m</option>
-                  <option value={90}>≤ 90m</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={toggleWatching}
-                title={isWatching ? 'Stop auto-watch' : 'Start auto-watch'}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-bold transition ${
-                  isWatching
-                    ? 'bg-amber-400 text-black animate-pulse'
-                    : 'bg-amber-400 text-black'
-                }`}
-              >
-                {isWatching ? 'Watching…' : 'Watch'}
-              </button>
-            </div>
-          )}
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
       {loaderElem}
@@ -398,18 +535,76 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   );
 }
 
+function AutoRefreshPill({
+  status,
+  disabled,
+  onClick,
+}: {
+  status: AutoRefreshStatus;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const isIdle = status === 'idle';
+  const isRetrying = status === 'retrying';
+  const label = isIdle ? 'Auto-Refresh' : isRetrying ? 'Retrying…' : 'Watching';
+  const title = isIdle ? 'Start auto-refresh' : 'Stop auto-refresh';
+  const pillColors = isIdle
+    ? 'border-white/15 bg-[#1c1c1e]/90 text-neutral-300 hover:bg-[#262629]'
+    : isRetrying
+      ? 'border-[#ef4444]/60 bg-[#450a0a]/90 text-red-100'
+      : 'border-[#22c55e]/55 bg-[#052e16]/90 text-emerald-100';
+
+  return (
+    <button
+      type="button"
+      data-testid="auto-refresh-pill"
+      aria-pressed={!isIdle}
+      disabled={disabled}
+      onClick={onClick}
+      title={title}
+      style={{ minHeight: '42px', padding: '0 16px' }}
+      className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full border text-sm font-semibold transition disabled:opacity-50 ${pillColors}`}
+    >
+      <span
+        aria-hidden="true"
+        className="relative inline-flex h-[10px] w-[10px] shrink-0"
+      >
+        {!isIdle && (
+          <span
+            className={`animate-ping absolute inset-0 rounded-full opacity-75 ${
+              isRetrying ? 'bg-[#ef4444]' : 'bg-[#22c55e]'
+            }`}
+          />
+        )}
+        <span
+          className={`relative inline-flex h-[10px] w-[10px] rounded-full ${
+            isIdle
+              ? 'bg-neutral-500'
+              : isRetrying
+                ? 'bg-[#ef4444]'
+                : 'bg-[#22c55e]'
+          }`}
+        />
+      </span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
 const Experiences = memo(function Experiences({
   experiences,
   park,
-  sorter,
   starred,
+  starWindows,
   toggleStar,
+  setWatchWindow,
 }: {
   experiences: Experience[];
   park: Park;
-  sorter: Sorter;
   starred: Set<string>;
-  toggleStar: (exp: { id: string }) => void;
+  starWindows: Record<string, WatchWindow>;
+  toggleStar: (exp: { id: string; flex?: FlexExperience['flex'] }) => void;
+  setWatchWindow: (id: string, win: WatchWindow) => void;
 }) {
   const { ll } = use(ClientsContext);
   const { goTo } = use(NavContext);
@@ -512,6 +707,35 @@ const Experiences = memo(function Experiences({
                     />
                   )}
                 </div>
+                {exp.starred && isBookingToday && (
+                  <div
+                    role="group"
+                    aria-label={`Watch window for ${exp.name}`}
+                    className="mt-2.5 flex flex-wrap items-center gap-1.5"
+                  >
+                    {WATCH_WINDOWS.map(({ value, label }) => {
+                      const active = exp.watchWindow === value;
+                      return (
+                        <button
+                          key={String(value)}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={e => {
+                            e.stopPropagation();
+                            setWatchWindow(exp.id, value);
+                          }}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition ${
+                            active
+                              ? 'border-amber-400 bg-amber-400 text-black font-bold'
+                              : 'border-white/15 bg-neutral-800/90 text-neutral-300 font-semibold hover:bg-neutral-700'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <div className="shrink-0 flex flex-col items-end gap-1">
                 <LLButtonOrTime experience={exp} />
@@ -559,13 +783,13 @@ const Experiences = memo(function Experiences({
             Math.min(LP_MAX_LL_WAIT, ((4 - priorityLevel) / 3) * standby) * 60,
         starred: starRank !== undefined,
         starRank,
+        watchWindow: starWindows[exp.id] ?? 'any',
       };
     })
     .sort(
       (a, b) =>
         (a.starRank ?? Infinity) - (b.starRank ?? Infinity) ||
-        +!a.lp - +!b.lp ||
-        sorter(a, b)
+        sortSoonestAvailable(a, b)
     );
   const unexperienced = flexExps.filter(exp => !isExperienced(exp));
   const experienced = flexExps

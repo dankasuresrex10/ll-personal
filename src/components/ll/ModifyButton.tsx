@@ -25,7 +25,7 @@ export default function ModifyButton({ booking, ...buttonProps }: Props) {
 
   const goHome = () => goBack({ screen: Home, props: { tabName: 'LL' } });
 
-  return ll.rules.book &&
+  return ll?.rules?.book &&
     booking.modifiable &&
     !rebooking.auto &&
     isLLMP(booking) ? (

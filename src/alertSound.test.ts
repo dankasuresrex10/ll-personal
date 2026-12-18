@@ -1,12 +1,23 @@
-import { ALERT_CHIME_MP3_URL, createAlertSoundPlayer } from './alertSound';
+import {
+  ALERT_CHIME_MP3_URL,
+  MP3_PLAY_TIMEOUT_MS,
+  createAlertSoundPlayer,
+} from './alertSound';
 
 describe('createAlertSoundPlayer', () => {
   const origAudio = globalThis.Audio;
   const origAudioContext = window.AudioContext;
+  const origFetch = globalThis.fetch;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
 
   afterEach(() => {
     globalThis.Audio = origAudio;
     window.AudioContext = origAudioContext;
+    globalThis.fetch = origFetch;
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -115,5 +126,51 @@ describe('createAlertSoundPlayer', () => {
     expect(fakeCtx.createOscillator).toHaveBeenCalledTimes(2);
     expect(start).toHaveBeenCalledTimes(2);
     expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back quickly to two-tone WAV chime if MP3 load/play stalls', async () => {
+    jest.useFakeTimers();
+    const playedSrcs: string[] = [];
+    const play = jest.fn().mockImplementation(function (this: { src: string }) {
+      playedSrcs.push(this.src);
+      if (this.src === ALERT_CHIME_MP3_URL) {
+        return new Promise(() => {}); // Stalled network load
+      }
+      return Promise.resolve();
+    });
+    const { pause } = mockAudio(play);
+
+    const player = createAlertSoundPlayer();
+    const playPromise = player.play();
+
+    await jest.advanceTimersByTimeAsync(MP3_PLAY_TIMEOUT_MS);
+    await playPromise;
+
+    expect(playedSrcs[0]).toBe(ALERT_CHIME_MP3_URL);
+    expect(playedSrcs[1]?.startsWith('data:audio/wav;base64,')).toBe(true);
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays cached Blob URL when MP3 preload succeeds during unlock', async () => {
+    const fakeBlob = new Blob(['mp3'], { type: 'audio/mpeg' });
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      blob: jest.fn().mockResolvedValue(fakeBlob),
+    }) as unknown as typeof fetch;
+    URL.createObjectURL = jest.fn(() => 'blob:mock-chime');
+    URL.revokeObjectURL = jest.fn();
+
+    const play = jest.fn().mockResolvedValue(undefined);
+    const { fakeAudio } = mockAudio(play);
+
+    const player = createAlertSoundPlayer();
+    player.unlock();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    await player.play();
+    expect(fakeAudio.src).toBe('blob:mock-chime');
+
+    player.dispose();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-chime');
   });
 });

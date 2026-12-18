@@ -14,7 +14,8 @@ import { Experience, FlexExperience } from '@/api/ll';
 import BookingDateContext from '@/contexts/BookingDateContext';
 import ParkContext from '@/contexts/ParkContext';
 import PlansContext from '@/contexts/PlansContext';
-import { ParkTime, formatTime } from '@/datetime';
+import RebookingContext, { Rebooking } from '@/contexts/RebookingContext';
+import { DateTime, ParkTime, formatTime } from '@/datetime';
 import kvdb from '@/kvdb';
 import ExperiencesProvider from '@/providers/ExperiencesProvider';
 import NavProvider from '@/providers/NavProvider';
@@ -22,7 +23,6 @@ import {
   TODAY,
   act,
   click,
-  fireEvent,
   loading,
   screen,
   see,
@@ -31,7 +31,7 @@ import {
   within,
 } from '@/testing';
 
-import MultiPassList, { STARRED_KEY } from './MultiPassList';
+import MultiPassList, { STARRED_KEY, STAR_WINDOWS_KEY } from './MultiPassList';
 
 const BOOKED_INFO = 'Booked (more info)';
 const LIGHTNING_PICK_INFO = 'Lightning Pick (more info)';
@@ -71,26 +71,35 @@ async function goBack() {
 
 const inExp = (exp: Experience) => within(see(exp.name).closest('li')!);
 
-function renderMultiPassList() {
+function renderMultiPassList(rebooking?: Partial<Rebooking>) {
+  const rebookValue: Rebooking = {
+    current: undefined,
+    auto: false,
+    begin: () => undefined,
+    end: () => undefined,
+    ...rebooking,
+  };
   return renderResort(
     <BookingDateContext
       value={{ bookingDate: TODAY, setBookingDate: () => {} }}
     >
       <ParkContext value={{ park: mk, setPark: () => {} }}>
-        <PlansContext
-          value={{
-            plans: [booking],
-            plansLoaded: true,
-            refreshPlans: () => {},
-            loaderElem: null,
-          }}
-        >
-          <ExperiencesProvider>
-            <NavProvider>
-              <MultiPassList ref={{ current: null }} />
-            </NavProvider>
-          </ExperiencesProvider>
-        </PlansContext>
+        <RebookingContext value={rebookValue}>
+          <PlansContext
+            value={{
+              plans: [booking],
+              plansLoaded: true,
+              refreshPlans: () => {},
+              loaderElem: null,
+            }}
+          >
+            <ExperiencesProvider>
+              <NavProvider>
+                <MultiPassList ref={{ current: null }} />
+              </NavProvider>
+            </ExperiencesProvider>
+          </PlansContext>
+        </RebookingContext>
       </ParkContext>
     </BookingDateContext>
   );
@@ -169,6 +178,9 @@ describe('MultiPassList', () => {
     expect(getExperiences()).toEqual(names([sm, hm]));
 
     click(screen.getAllByTitle('Add to Favorites')[4]!);
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(getExperiences()).toEqual(names([jc, sm, hm]));
 
     click(formatTime(sm.flex.nextAvailableTime));
@@ -177,68 +189,279 @@ describe('MultiPassList', () => {
     see(sm.name);
   });
 
-  it('shows #1, #2, #3 priority badges for starred rides in the active park', async () => {
+  it('shows #1, #2, #3 priority badges, removes Sort By, and sorts starred first then soonest', async () => {
     setTime('09:00');
     // Include an off-park starred ID (sdd) to ensure active park ranks start at #1
     kvdb.set(STARRED_KEY, [sdd.id, hm.id, sm.id, jc.id]);
     renderMultiPassList();
     await loading();
 
+    expect(screen.queryByTitle('Sort By')).not.toBeInTheDocument();
+    expect(screen.getByTestId('auto-refresh-pill')).toHaveTextContent(
+      'Auto-Refresh'
+    );
     expect(getExperiences()).toEqual(names([hm, sm, jc]));
     inExp(hm).getByText('#1');
     inExp(sm).getByText('#2');
     inExp(jc).getByText('#3');
-    expect(screen.getByTestId('watching-pill')).toHaveTextContent('★ 3');
+    inExp(hm).getByRole('button', { name: 'Anytime', pressed: true });
+    inExp(hm).getByRole('button', { name: '30m', pressed: false });
+    inExp(hm).getByRole('button', { name: '45m', pressed: false });
+    inExp(hm).getByRole('button', { name: '1h', pressed: false });
+
+    // Unstarring all leaves rides sorted by soonest available time
+    kvdb.set(STARRED_KEY, []);
+    kvdb.set(STAR_WINDOWS_KEY, {});
   });
 
-  it('controls auto-watch polling from the watching pill and stops on match', async () => {
+  it('auto-starts on star, stops when last star removed, and pauses on Back after match', async () => {
     setTime('10:00');
-    ll.nextBookTime = new ParkTime(11) as any;
+    ll.nextBookTime = new ParkTime(10, 0) as any;
     const lateHm: FlexExperience = {
       ...hm,
       flex: { available: true, nextAvailableTime: new ParkTime(14, 0) },
     };
-    ll.experiences.mockResolvedValue([bz, lateHm]);
-    kvdb.set(STARRED_KEY, [bz.id, lateHm.id]);
+    const earlySm: FlexExperience = {
+      ...sm,
+      flex: { available: true, nextAvailableTime: new ParkTime(12, 30) },
+    };
+    ll.experiences.mockResolvedValue([bz, lateHm, earlySm]);
 
     renderMultiPassList();
     await loading();
     expect(ll.experiences).toHaveBeenCalledTimes(1);
+    see('Auto-Refresh');
 
-    // Changing wait threshold alone does not fire an alert or extra fetch
-    fireEvent.change(screen.getByLabelText('Alert within'), {
-      target: { value: '15' },
+    // Starring an open ride snapshots its time (14:00) and starts Watching without false trigger
+    await act(async () => {
+      click(inExp(lateHm).getByTitle('Add to Favorites'));
     });
-    expect(ll.experiences).toHaveBeenCalledTimes(1);
+    see('Watching');
+    expect(ll.experiences).toHaveBeenCalledTimes(2);
     expect(
-      screen.queryByText(/just dropped a time|is available within/)
+      screen.queryByRole('heading', { name: 'Lightning Lane' })
     ).not.toBeInTheDocument();
 
-    // Start auto-watch from the compact watching pill
-    click('Watch');
-    await loading();
-    expect(ll.experiences).toHaveBeenCalledTimes(2);
-    see('Watching…');
+    // Unstarring the last ride turns auto-refresh off
+    click(inExp(lateHm).getByTitle('Remove from Favorites'));
+    see('Auto-Refresh');
 
-    // Simulate a sold-out drop on the next polling tick
+    // Starring sold-out bz turns Watching on and opens BookExperience when a slot drops
+    await act(async () => {
+      click(inExp(bz).getByTitle('Add to Favorites'));
+    });
+    see('Watching');
+
     const droppedBz: FlexExperience = {
       ...bz,
       standby: { available: true, waitTime: 35 },
       flex: { available: true, nextAvailableTime: new ParkTime(10, 30) },
     };
-    ll.experiences.mockResolvedValueOnce([droppedBz, lateHm]);
+    ll.experiences.mockResolvedValueOnce([droppedBz, lateHm, earlySm]);
 
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      jest.advanceTimersByTime(3500);
     });
+    await see.screen('Lightning Lane');
+    await loading();
+    see(bz.name);
+
+    // Backing out keeps auto-refresh paused so it doesn't loop on the same slot
+    await goBack();
+    see('Auto-Refresh');
+    see(
+      `⚡ ${bz.name} just dropped ${formatTime(droppedBz.flex.nextAvailableTime)}!`
+    );
+    // Manual navigation to BookExperience while Watching stops polling & stays paused on Back
+    await act(async () => {
+      click('Auto-Refresh');
+      await Promise.resolve();
+    });
+    see('Watching');
+    click(formatTime(lateHm.flex.nextAvailableTime));
+    await see.screen('Lightning Lane');
+    await loading();
+    const callsOnNav = ll.experiences.mock.calls.length;
+    await act(async () => {
+      jest.advanceTimersByTime(10000);
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(callsOnNav);
+    await goBack();
+    see('Auto-Refresh');
+  });
+
+  it('locks unstarred sort to soonest and picks soonest match when not modifying', async () => {
+    setTime('10:00');
+    ll.nextBookTime = new ParkTime(10, 0) as any;
+    const laterFirst: FlexExperience = {
+      ...jc,
+      flex: { available: true, nextAvailableTime: new ParkTime(11, 30) },
+    };
+    const soonerSecond: FlexExperience = {
+      ...hm,
+      flex: { available: true, nextAvailableTime: new ParkTime(10, 20) },
+    };
+    ll.experiences.mockResolvedValue([laterFirst, soonerSecond, bz]);
+
+    // First verify unstarred rides lock to soonest available time (hm 10:20 before jc 11:30 before sold-out bz)
+    const { unmount } = renderMultiPassList();
+    await loading();
+    expect(getExperiences()).toEqual(names([soonerSecond, laterFirst, bz]));
+    unmount();
+
+    // Now star laterFirst (#1, 30m) and bz (#2, Anytime) with both matching at 10:15 vs 10:05
+    kvdb.set(STARRED_KEY, [bz.id, laterFirst.id]);
+    kvdb.set(STAR_WINDOWS_KEY, { [laterFirst.id]: 30 });
+    ll.experiences.mockResolvedValue([
+      bz,
+      {
+        ...laterFirst,
+        flex: { available: true, nextAvailableTime: new ParkTime(13, 0) },
+      },
+    ]);
+
+    renderMultiPassList();
     await loading();
 
-    expect(ll.experiences).toHaveBeenCalledTimes(3);
-    see(`⚡ ${bz.name} just dropped a time!`);
-    see('Watch');
+    click('Auto-Refresh');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    see('Watching');
 
-    click('Dismiss');
-    see.no(`⚡ ${bz.name} just dropped a time!`);
+    // Both bz (10:25) and laterFirst (10:15, within 30m) match simultaneously;
+    // even though bz is #1, 10:15 is sooner than 10:25 so laterFirst wins
+    ll.experiences.mockResolvedValueOnce([
+      {
+        ...bz,
+        standby: { available: true, waitTime: 20 },
+        flex: { available: true, nextAvailableTime: new ParkTime(10, 25) },
+      },
+      {
+        ...laterFirst,
+        flex: { available: true, nextAvailableTime: new ParkTime(10, 15) },
+      },
+    ]);
+
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    await see.screen('Lightning Lane');
+    await loading();
+    see(laterFirst.name);
+  });
+
+  it('matches Anytime earlier shifts, 30m/45m/1h windows, and Modify tie-breakers', async () => {
+    setTime('10:00');
+    const modHm = {
+      ...booking,
+      experience: hm,
+      start: new DateTime(TODAY, new ParkTime(13, 0)),
+    };
+    const openHm: FlexExperience = {
+      ...hm,
+      flex: { available: true, nextAvailableTime: new ParkTime(13, 30) },
+    };
+    const openSm: FlexExperience = {
+      ...sm,
+      flex: { available: true, nextAvailableTime: new ParkTime(14, 0) },
+    };
+    const openJc: FlexExperience = {
+      ...jc,
+      flex: { available: true, nextAvailableTime: new ParkTime(12, 0) },
+    };
+    ll.experiences.mockResolvedValue([openHm, openSm, openJc]);
+    kvdb.set(STARRED_KEY, [openJc.id, openHm.id]);
+    kvdb.set(STAR_WINDOWS_KEY, { [openJc.id]: 30 });
+
+    renderMultiPassList({ current: modHm });
+    await loading();
+
+    click('Auto-Refresh');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    see('Watching');
+
+    // Next tick: Jc drops within 30m (10:15) AND modified Hm drops to 12:45 (< booked 13:00).
+    // Modify mode prefers currently booked Hm first even though Jc is sooner.
+    const earlierJc: FlexExperience = {
+      ...openJc,
+      flex: { available: true, nextAvailableTime: new ParkTime(10, 15) },
+    };
+    const earlierHm: FlexExperience = {
+      ...openHm,
+      flex: { available: true, nextAvailableTime: new ParkTime(12, 45) },
+    };
+    ll.experiences.mockResolvedValueOnce([earlierHm, openSm, earlierJc]);
+
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    await see.screen('Lightning Lane');
+    await loading();
+    see(hm.name, 'heading');
+    await goBack();
+    see(
+      `⚡ ${hm.name} improved to ${formatTime(earlierHm.flex.nextAvailableTime)}!`
+    );
+  });
+
+  it('uses 4s -> 8s -> 16s exponential backoff with Retrying pill and pauses while hidden', async () => {
+    setTime('10:00');
+    ll.experiences.mockResolvedValue([bz, sm]);
+    kvdb.set(STARRED_KEY, [bz.id]);
+
+    renderMultiPassList();
+    await loading();
+    expect(ll.experiences).toHaveBeenCalledTimes(1);
+
+    // Next poll hits 429 -> flips pill to Retrying… and schedules 4s backoff
+    ll.experiences.mockRejectedValueOnce({ response: { status: 429 } });
+    await act(async () => {
+      click('Auto-Refresh');
+      await Promise.resolve();
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(2);
+    see('Retrying…');
+
+    // 3999ms later: still waiting out 4s backoff
+    await act(async () => {
+      jest.advanceTimersByTime(3999);
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(2);
+
+    // At 4000ms, retry #1 fires and fails with network error -> 8s backoff
+    ll.experiences.mockRejectedValueOnce(new Error('Network down'));
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(3);
+    see('Retrying…');
+
+    // At 8000ms, retry #2 fires and succeeds -> flips back to green Watching pill
+    ll.experiences.mockResolvedValueOnce([bz, sm]);
+    await act(async () => {
+      jest.advanceTimersByTime(8000);
+      await Promise.resolve();
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(4);
+    see('Watching');
+
+    // Hide tab -> pauses timers cleanly; show tab -> polls & stays Watching
+    await act(async () => {
+      toggleVisibility();
+      jest.advanceTimersByTime(10000);
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(4);
+
+    await act(async () => {
+      toggleVisibility();
+      await Promise.resolve();
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(5);
+    see('Watching');
   });
 
   it('acquires and releases screen wake lock while watching', async () => {
@@ -275,8 +498,10 @@ describe('MultiPassList', () => {
       renderMultiPassList();
       await loading();
 
-      click('Watch');
-      await loading();
+      await act(async () => {
+        click('Auto-Refresh');
+        await Promise.resolve();
+      });
       expect(request).toHaveBeenCalledWith('screen');
       expect(release).not.toHaveBeenCalled();
 
@@ -288,7 +513,7 @@ describe('MultiPassList', () => {
       });
       expect(request).toHaveBeenCalledTimes(2);
 
-      click('Watching…');
+      click('Watching');
       expect(release).toHaveBeenCalled();
     } finally {
       Object.defineProperty(navigator, 'wakeLock', {

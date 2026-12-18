@@ -1,6 +1,9 @@
 export const ALERT_CHIME_MP3_URL =
   'https://dankasuresrex10.github.io/ll-personal/alert-chime.mp3';
 
+export const MP3_PLAY_TIMEOUT_MS = 1500;
+const MP3_PRELOAD_TIMEOUT_MS = 4000;
+
 function encodeWav(samples: Float32Array, sampleRate = 22050): string {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
@@ -80,6 +83,9 @@ export interface AlertSoundPlayer {
 export function createAlertSoundPlayer(): AlertSoundPlayer {
   let ctx: AudioContext | null = null;
   let audioElem: HTMLAudioElement | null = null;
+  let htmlUnlocked = false;
+  let cachedMp3BlobUrl: string | null = null;
+  let preloadStarted = false;
 
   const ensureAudioElem = () => {
     if (!audioElem && typeof Audio !== 'undefined') {
@@ -90,29 +96,75 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
     return audioElem;
   };
 
+  const preloadMp3Blob = () => {
+    if (
+      preloadStarted ||
+      cachedMp3BlobUrl ||
+      typeof fetch !== 'function' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return;
+    }
+    preloadStarted = true;
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller
+      ? setTimeout(() => controller.abort(), MP3_PRELOAD_TIMEOUT_MS)
+      : undefined;
+    fetch(ALERT_CHIME_MP3_URL, {
+      mode: 'cors',
+      ...(controller ? { signal: controller.signal } : {}),
+    })
+      .then(res => {
+        if (!res.ok) {
+          preloadStarted = false;
+          return null;
+        }
+        return res.blob();
+      })
+      .then(blob => {
+        if (blob && blob.size > 0) {
+          cachedMp3BlobUrl = URL.createObjectURL(blob);
+        } else {
+          preloadStarted = false;
+        }
+      })
+      .catch(() => {
+        preloadStarted = false;
+      })
+      .finally(() => {
+        if (timeoutId !== undefined) clearTimeout(timeoutId);
+      });
+  };
+
   const unlock = () => {
     // 1. Unlock HTMLAudioElement synchronously with silent WAV on media channel
-    try {
-      const elem = ensureAudioElem();
-      if (elem) {
-        const silent = getSilentWavUrl();
-        elem.src = silent;
-        elem.volume = 0.01;
-        const p = elem.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            if (elem.src === silent) {
-              elem.pause();
-              elem.src = ALERT_CHIME_MP3_URL;
-              elem.volume = 1;
-              elem.load();
-            }
-          }).catch(() => {});
+    if (!htmlUnlocked) {
+      try {
+        const elem = ensureAudioElem();
+        if (elem) {
+          const silent = getSilentWavUrl();
+          elem.src = silent;
+          elem.volume = 0.01;
+          const p = elem.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              htmlUnlocked = true;
+              if (elem.src === silent) {
+                elem.pause();
+                elem.src = cachedMp3BlobUrl ?? ALERT_CHIME_MP3_URL;
+                elem.volume = 1;
+                elem.load();
+              }
+            }).catch(() => {});
+          }
         }
+      } catch {
+        // Ignore if Audio element is unsupported
       }
-    } catch {
-      // Ignore if Audio element is unsupported
     }
+    preloadMp3Blob();
 
     // 2. Unlock Web Audio AudioContext with a 1-sample silent buffer inside the tap gesture
     try {
@@ -132,7 +184,11 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
     }
   };
 
-  const playHtmlAudio = async (src: string): Promise<boolean> => {
+  const playHtmlAudio = async (
+    src: string,
+    timeoutMs?: number
+  ): Promise<boolean> => {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
     try {
       const elem = ensureAudioElem();
       if (!elem) return false;
@@ -144,12 +200,34 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
         // Ignore if metadata is not loaded yet
       }
       const p = elem.play();
-      if (p && typeof p.then === 'function') {
+      if (!p || typeof p.then !== 'function') return false;
+      if (timeoutMs === undefined) {
         await p;
         return true;
       }
+      const played = await Promise.race([
+        p.then(
+          () => true,
+          () => false
+        ),
+        new Promise<false>(resolve => {
+          timerId = setTimeout(() => resolve(false), timeoutMs);
+        }),
+      ]);
+      if (!played) {
+        // Swallow any late rejection from timed-out play() and halt element
+        p.catch(() => {});
+        try {
+          elem.pause();
+        } catch {
+          // Ignore pause errors
+        }
+      }
+      return played;
     } catch {
       // Caller handles fallback
+    } finally {
+      if (timerId !== undefined) clearTimeout(timerId);
     }
     return false;
   };
@@ -184,7 +262,8 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
   };
 
   const play = async () => {
-    if (await playHtmlAudio(ALERT_CHIME_MP3_URL)) return;
+    const mp3Src = cachedMp3BlobUrl ?? ALERT_CHIME_MP3_URL;
+    if (await playHtmlAudio(mp3Src, MP3_PLAY_TIMEOUT_MS)) return;
     if (await playHtmlAudio(getChimeWavUrl())) return;
 
     try {
@@ -195,6 +274,12 @@ export function createAlertSoundPlayer(): AlertSoundPlayer {
   };
 
   const dispose = () => {
+    htmlUnlocked = false;
+    preloadStarted = false;
+    if (cachedMp3BlobUrl && typeof URL?.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(cachedMp3BlobUrl);
+      cachedMp3BlobUrl = null;
+    }
     if (audioElem) {
       try {
         audioElem.pause();
