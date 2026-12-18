@@ -8,6 +8,8 @@
   <title>Stish &amp; Mochi</title>
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
+  <link rel="preload" as="image" href="assets/castle-wdw.webp" type="image/webp">
+  <link rel="preload" as="image" href="assets/castle-dlr.webp" type="image/webp">
   <style>
     :root {
       color-scheme: dark;
@@ -201,14 +203,24 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      filter: drop-shadow(0 6px 16px rgba(234, 88, 12, 0.22));
+      margin-right: 4px;
     }
 
     .castle-img {
-      height: 64px;
       width: auto;
       object-fit: contain;
-      opacity: 0.9;
+      opacity: 0.92;
+      filter: brightness(1.12) drop-shadow(0 0 12px rgba(249, 115, 22, 0.25));
+    }
+
+    .wdw-castle {
+      height: 98px;
+      width: auto;
+    }
+
+    .dlr-castle {
+      height: 82px;
+      width: auto;
     }
 
     footer {
@@ -248,7 +260,7 @@
           <span class="card-subtitle">Orlando, Florida</span>
         </div>
         <div class="castle-wrap" aria-hidden="true">
-          <img src="assets/castle-wdw.png" alt="Cinderella Castle" class="castle-img wdw-castle">
+          <img src="assets/castle-wdw.webp" alt="Cinderella Castle" class="castle-img wdw-castle">
         </div>
       </a>
 
@@ -258,7 +270,7 @@
           <span class="card-subtitle">Anaheim, California</span>
         </div>
         <div class="castle-wrap" aria-hidden="true">
-          <img src="assets/castle-dlr.png" alt="Sleeping Beauty Castle" class="castle-img dlr-castle">
+          <img src="assets/castle-dlr.webp" alt="Sleeping Beauty Castle" class="castle-img dlr-castle">
         </div>
       </a>
     </main>
