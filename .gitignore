@@ -2,6 +2,7 @@ node_modules
 coverage
 dist
 src/api/diu
+src/api/diu.js
 tsconfig.tsbuildinfo
 .coverage
 .DS_Store

@@ -24,7 +24,7 @@ const compat = new FlatCompat({
 
 export default [
   {
-    ignores: ['**/dist'],
+    ignores: ['**/dist', 'src/api/diu.js'],
   },
   ...fixupConfigRules(
     compat.extends(
