@@ -290,6 +290,82 @@ describe('MultiPassList', () => {
     see('Auto-Refresh');
   });
 
+  it('chimes, stops, and navigates to BookExperience when one of two sold-out Anytime rides opens (fresh & Modify)', async () => {
+    setTime('10:00');
+    // Simulate a future nextBookTime cooldown so fresh booking still opens review screen
+    ll.nextBookTime = new ParkTime(11, 0) as any;
+    const soldOutHm: FlexExperience = {
+      ...hm,
+      standby: { available: false },
+      flex: { available: false },
+    };
+    const playSpy = jest.spyOn(HTMLMediaElement.prototype, 'play');
+    ll.experiences.mockResolvedValue([bz, soldOutHm, sm]);
+    kvdb.set(STARRED_KEY, [bz.id, soldOutHm.id]);
+
+    const { unmount } = renderMultiPassList();
+    await loading();
+    playSpy.mockClear();
+
+    await act(async () => {
+      click('Auto-Refresh');
+      await Promise.resolve();
+    });
+    see('Watching');
+
+    // One of the two sold-out Anytime targets opens -> chime + stop + navigate into BookExperience
+    const openedHm: FlexExperience = {
+      ...soldOutHm,
+      standby: { available: true, waitTime: 25 },
+      flex: { available: true, nextAvailableTime: new ParkTime(13, 15) },
+    };
+    ll.experiences.mockResolvedValueOnce([bz, openedHm, sm]);
+
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    await see.screen('Lightning Lane');
+    await loading();
+    see(soldOutHm.name, 'heading');
+    expect(playSpy).toHaveBeenCalled();
+
+    await goBack();
+    see('Auto-Refresh');
+    unmount();
+
+    // Repeat the same two-sold-out Anytime scenario in Modify mode
+    playSpy.mockClear();
+    const modSm = {
+      ...booking,
+      experience: sm,
+      start: new DateTime(TODAY, new ParkTime(15, 0)),
+    };
+    ll.experiences.mockResolvedValue([bz, soldOutHm, sm]);
+    renderMultiPassList({ current: modSm });
+    await loading();
+
+    await act(async () => {
+      click('Auto-Refresh');
+      await Promise.resolve();
+    });
+    see('Watching');
+
+    const openedBz: FlexExperience = {
+      ...bz,
+      standby: { available: true, waitTime: 20 },
+      flex: { available: true, nextAvailableTime: new ParkTime(12, 10) },
+    };
+    ll.experiences.mockResolvedValueOnce([openedBz, soldOutHm, sm]);
+
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+    });
+    await see.screen('Lightning Lane');
+    await loading();
+    see(bz.name, 'heading');
+    expect(playSpy).toHaveBeenCalled();
+  });
+
   it('locks unstarred sort to soonest and picks soonest match when not modifying', async () => {
     setTime('10:00');
     ll.nextBookTime = new ParkTime(10, 0) as any;
@@ -424,6 +500,8 @@ describe('MultiPassList', () => {
     });
     expect(ll.experiences).toHaveBeenCalledTimes(2);
     see('Retrying…');
+    const retryDot = screen.getByTestId('auto-refresh-dot');
+    expect(retryDot.querySelector('.animate-retry-pulse')).toBeInTheDocument();
 
     // 3999ms later: still waiting out 4s backoff
     await act(async () => {
@@ -441,6 +519,9 @@ describe('MultiPassList', () => {
     see('Retrying…');
 
     // At 8000ms, retry #2 fires and succeeds -> flips back to green Watching pill
+    const pulseKeyBeforeRecovery = Number(
+      screen.getByTestId('auto-refresh-dot').getAttribute('data-pulse-key')
+    );
     ll.experiences.mockResolvedValueOnce([bz, sm]);
     await act(async () => {
       jest.advanceTimersByTime(8000);
@@ -448,19 +529,47 @@ describe('MultiPassList', () => {
     });
     expect(ll.experiences).toHaveBeenCalledTimes(4);
     see('Watching');
+    const recoveredDot = screen.getByTestId('auto-refresh-dot');
+    expect(
+      recoveredDot.querySelector('.animate-poll-ring')
+    ).toBeInTheDocument();
+    expect(
+      recoveredDot.querySelector('.animate-retry-pulse')
+    ).not.toBeInTheDocument();
+    expect(
+      Number(
+        screen.getByTestId('auto-refresh-dot').getAttribute('data-pulse-key')
+      )
+    ).toBeGreaterThan(pulseKeyBeforeRecovery);
+
+    // Next green poll advances pulse key at request start
+    const pulseKeyBeforeNextPoll = Number(
+      screen.getByTestId('auto-refresh-dot').getAttribute('data-pulse-key')
+    );
+    ll.experiences.mockResolvedValueOnce([bz, sm]);
+    await act(async () => {
+      jest.advanceTimersByTime(3500);
+      await Promise.resolve();
+    });
+    expect(ll.experiences).toHaveBeenCalledTimes(5);
+    expect(
+      Number(
+        screen.getByTestId('auto-refresh-dot').getAttribute('data-pulse-key')
+      )
+    ).toBe(pulseKeyBeforeNextPoll + 1);
 
     // Hide tab -> pauses timers cleanly; show tab -> polls & stays Watching
     await act(async () => {
       toggleVisibility();
       jest.advanceTimersByTime(10000);
     });
-    expect(ll.experiences).toHaveBeenCalledTimes(4);
+    expect(ll.experiences).toHaveBeenCalledTimes(5);
 
     await act(async () => {
       toggleVisibility();
       await Promise.resolve();
     });
-    expect(ll.experiences).toHaveBeenCalledTimes(5);
+    expect(ll.experiences).toHaveBeenCalledTimes(6);
     see('Watching');
 
     // Simulate iOS sleep while a poll is frozen mid-request, then wake later:
@@ -475,7 +584,7 @@ describe('MultiPassList', () => {
     await act(async () => {
       jest.advanceTimersByTime(3500);
     });
-    expect(ll.experiences).toHaveBeenCalledTimes(6);
+    expect(ll.experiences).toHaveBeenCalledTimes(7);
 
     // Tab sleeps mid-request, then wakes up with a fresh resolving request
     ll.experiences.mockResolvedValueOnce([bz, sm]);
@@ -484,7 +593,7 @@ describe('MultiPassList', () => {
       toggleVisibility(); // visible -> triggers forceFresh poll
       await Promise.resolve();
     });
-    expect(ll.experiences).toHaveBeenCalledTimes(7);
+    expect(ll.experiences).toHaveBeenCalledTimes(8);
 
     // Even when the frozen pre-sleep request later rejects, Watching stays green
     await act(async () => {

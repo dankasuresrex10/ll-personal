@@ -124,6 +124,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
   );
   const [isWatching, setIsWatching] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [pollPulseKey, setPollPulseKey] = useState(0);
   const [matchedRide, setMatchedRide] = useState<{
     message: string;
     experience: FlexExperience;
@@ -252,6 +253,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       if (cancelled || document.hidden || (!forceFresh && isInFlight)) return;
       const gen = ++pollGen;
       isInFlight = true;
+      setPollPulseKey(k => k + 1);
       const status = await pollRef.current({ forceFresh });
       if (cancelled || gen !== pollGen) return;
       isInFlight = false;
@@ -425,12 +427,8 @@ export default function MultiPassList({ ref }: HomeTabProps) {
       void getSound().play();
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 
-      // Auto-open BookExperience if eligible while watching (never auto-submit)
-      const canBookNow =
-        ll.rules.book &&
-        (isModifying || !ll.nextBookTime || now >= +ll.nextBookTime);
-
-      if (canBookNow) {
+      // Auto-open BookExperience whenever booking is enabled (never auto-submit)
+      if (ll.rules.book) {
         goTo(<BookExperience experience={best.exp} />);
       }
     }
@@ -477,6 +475,7 @@ export default function MultiPassList({ ref }: HomeTabProps) {
           {ll.rules.prebook && <BookingDateSelect />}
           <AutoRefreshPill
             status={autoRefreshStatus}
+            pulseKey={pollPulseKey}
             disabled={!isBookingToday}
             onClick={toggleWatching}
           />
@@ -541,10 +540,12 @@ export default function MultiPassList({ ref }: HomeTabProps) {
 
 function AutoRefreshPill({
   status,
+  pulseKey,
   disabled,
   onClick,
 }: {
   status: AutoRefreshStatus;
+  pulseKey: number;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -555,7 +556,7 @@ function AutoRefreshPill({
   const pillColors = isIdle
     ? 'border-white/15 bg-[#1c1c1e]/90 text-neutral-300 hover:bg-[#262629]'
     : isRetrying
-      ? 'border-[#ef4444]/60 bg-[#450a0a]/90 text-red-100'
+      ? 'border-[#ef4444]/65 bg-[#450a0a]/90 text-red-100'
       : 'border-[#22c55e]/55 bg-[#052e16]/90 text-emerald-100';
 
   return (
@@ -571,24 +572,31 @@ function AutoRefreshPill({
     >
       <span
         aria-hidden="true"
-        className="relative inline-flex h-[10px] w-[10px] shrink-0"
+        data-testid="auto-refresh-dot"
+        data-pulse-key={pulseKey}
+        className="relative inline-flex h-3 w-3 shrink-0"
       >
-        {!isIdle && (
-          <span
-            className={`animate-ping absolute inset-0 rounded-full opacity-75 ${
-              isRetrying ? 'bg-[#ef4444]' : 'bg-[#22c55e]'
-            }`}
-          />
+        {isRetrying ? (
+          <>
+            <span className="animate-retry-pulse absolute inset-0 rounded-full bg-[#f87171] shadow-[0_0_12px_rgba(248,113,113,0.9)]" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-[#ef4444] shadow-[0_0_12px_rgba(239,68,68,0.95)]" />
+          </>
+        ) : isIdle ? (
+          <span className="relative inline-flex h-3 w-3 rounded-full bg-neutral-500" />
+        ) : pulseKey > 0 ? (
+          <>
+            <span
+              key={`ring-${pulseKey}`}
+              className="animate-poll-ring absolute inset-0 rounded-full bg-[#4ade80] shadow-[0_0_12px_rgba(74,222,128,0.9)]"
+            />
+            <span
+              key={`dot-${pulseKey}`}
+              className="animate-poll-dot relative inline-flex h-3 w-3 rounded-full"
+            />
+          </>
+        ) : (
+          <span className="relative inline-flex h-3 w-3 rounded-full bg-[#22c55e]/60 shadow-[0_0_7px_rgba(34,197,94,0.5)]" />
         )}
-        <span
-          className={`relative inline-flex h-[10px] w-[10px] rounded-full ${
-            isIdle
-              ? 'bg-neutral-500'
-              : isRetrying
-                ? 'bg-[#ef4444]'
-                : 'bg-[#22c55e]'
-          }`}
-        />
       </span>
       <span>{label}</span>
     </button>
